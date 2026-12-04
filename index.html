@@ -884,6 +884,11 @@ window.BP_CONFIG = {
     h += '<div class="card"><h3>امتحن نفسك</h3><p class="mut">10 أسئلة اختيارية عشوائية من بنك الأسئلة. من غير نقاط.</p><div style="margin-top:10px"><select id="pcs"><option value="">كل المواد</option>' + BP.subjectNames().map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</select></div><div style="margin-top:10px"><button class="btn sm" onclick="A.pracStart()">ابدأ</button></div></div>';
     if (!exs.length) return h + '<div class="card mut">لسه مفيش امتحانات نازلة.</div>';
     h += exs.map(function (e) {
+      if (e.html) {
+        var hs = mySub(e._id), hrun = (BP.S.runs || {})[e._id];
+        var hl = hs ? (hs.noScore || hs.score == null ? 'اتسلّم' : 'الدرجة ' + hs.score + (hs.total ? ' من ' + hs.total : '')) : (hrun ? 'وقفت في النص، تقدر تكمل من نفس المكان' : '');
+        return '<div class="card"><h3>' + esc(e.title) + '</h3><p class="mut">' + esc(e.sub || '') + ' - امتحان تفاعلي' + (+e.minutes ? ' - ' + e.minutes + ' دقيقة' : '') + (e.date ? ' - ' + e.date : '') + '</p>' + (hl ? '<div class="hint">' + hl + '</div>' : '') + '<div style="margin-top:10px"><button class="btn sm" onclick="A.exOpen(\'' + e._id + '\')">' + (hs ? 'شوف النتيجة' : hrun ? 'استكمل الامتحان' : 'ابدأ الامتحان') + '</button></div></div>';
+      }
       var s = mySub(e._id), st = '';
       if (s) st = s.status === 'graded' ? 'الدرجة ' + BP.examTotal(s) + ' من ' + BP.examMax(s) : 'الاختياري ' + s.mcq + ' من ' + s.mcqMax + ' - المقالي لسه بيتصحح';
       var essays = s && s.status === 'graded' && (s.essays || []).length ? '<details style="margin-top:8px"><summary>تفاصيل المقالي</summary>' + s.essays.map(function (x, i) { return '<div class="hint">سؤال ' + (i + 1) + ': ' + x.score + ' من ' + x.max + (x.fb ? '<div>' + esc(x.fb) + '</div>' : '') + '</div>'; }).join('') + '</details>' : '';
@@ -1215,7 +1220,7 @@ window.BP_CONFIG = {
     subs.sort(function (a, b) { return (mine.indexOf(b) >= 0) - (mine.indexOf(a) >= 0); });
     subs.forEach(function (sub) {
       h += '<div class="day"><h3>' + esc(sub || 'عام') + (mine.indexOf(sub) >= 0 ? '<small>مادتك</small>' : '') + '</h3>' + all.filter(function (s) { return s.sub === sub; }).map(function (s) {
-        return '<div class="blk"><div style="flex:1"><b>' + esc(s.title) + '</b></div>' + (s.pdf ? '<a class="btn sm" href="' + esc(s.pdf) + '" target="_blank" rel="noopener noreferrer">PDF</a>' : '') + (s.tg ? '<a class="btn sm ghost" style="margin-inline-start:6px" href="' + esc(s.tg) + '" target="_blank" rel="noopener noreferrer">على البوت</a>' : '') + '</div>';
+        return '<div class="blk"><div style="flex:1"><b>' + esc(s.title) + '</b></div>' + (s.html ? '<button class="btn sm" onclick="A.sumOpen(\'' + s._id + '\')">افتح الملخص</button>' : '') + (s.pdf ? '<a class="btn sm' + (s.html ? ' ghost' : '') + '" style="margin-inline-start:6px" href="' + esc(s.pdf) + '" target="_blank" rel="noopener noreferrer">PDF</a>' : '') + (s.tg ? '<a class="btn sm ghost" style="margin-inline-start:6px" href="' + esc(s.tg) + '" target="_blank" rel="noopener noreferrer">على البوت</a>' : '') + '</div>';
       }).join('') + '</div>';
     });
     return h;
@@ -1436,7 +1441,35 @@ window.BP_CONFIG = {
     if (draft) return builder();
     var list = BP.rows('exams').sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
     return '<div class="card"><h3>امتحان جديد</h3><div class="chips"><button class="btn sm" onclick="A.exNew()">أنشئه هنا</button></div><label class="f" style="margin-top:12px">أو ارفع ملف HTML (بيتقرا كبيانات بس، مفيش كود بيشتغل)</label><input type="file" accept=".html,.htm,text/html" onchange="A.exImportFile(this)"><div class="hint">بعد الرفع هتراجع الأسئلة وتعدّلها قبل النشر. الملف بيتقرا بالشكل ده: كل سؤال عنصر بكلاس question أو data-question، والاختيارات جواه في li أو label، والصح عليه كلاس correct.</div></div>' +
-      list.map(function (e) { var n = (BP.C.exam_subs || []).filter(function (r) { return r.data.exam === e._id; }).length; return '<div class="blk"><div style="flex:1"><b>' + esc(e.title) + '</b><span class="n">' + esc(e.sub || '') + ' - ' + e.qs.length + ' سؤال - ' + n + ' سلّموا - ' + (e.active !== false ? 'شغال' : 'موقوف') + '</span></div><button class="chip" onclick="A.exEdit(\'' + e._id + '\')">تعديل</button><button class="chip" onclick="A.exTgl(\'' + e._id + '\')">' + (e.active !== false ? 'وقّف' : 'شغّل') + '</button><button class="chip" onclick="A.exDelAdmin(\'' + e._id + '\')">مسح</button></div>'; }).join('');
+      list.map(function (e) { var n = (BP.C.exam_subs || []).filter(function (r) { return r.data.exam === e._id; }).length; return '<div class="blk"><div style="flex:1"><b>' + esc(e.title) + '</b><span class="n">' + esc(e.sub || '') + ' - ' + (e.html ? 'امتحان HTML' : e.qs.length + ' سؤال') + ' - ' + n + ' سلّموا - ' + (e.active !== false ? 'شغال' : 'موقوف') + '</span></div>' + (e.html ? '' : '<button class="chip" onclick="A.exEdit(\'' + e._id + '\')">تعديل</button>') + '<button class="chip" onclick="A.exTgl(\'' + e._id + '\')">' + (e.active !== false ? 'وقّف' : 'شغّل') + '</button><button class="chip" onclick="A.exDelAdmin(\'' + e._id + '\')">مسح</button></div>'; }).join('') +
+      htmlExamBlock(list);
+  };
+  function htmlExamBlock(list) {
+    var hx = list.filter(function (e) { return e.html; });
+    var h = '<div class="card" style="margin-top:14px"><h3>امتحان HTML (صفحة كاملة)</h3><p class="mut">ارفع ملف HTML جاهز. بيتعرض كصفحة كاملة جوه المنصة.</p>' +
+      '<label class="f">الاسم</label><input type="text" id="hxttl"><label class="f">المادة</label>' + subSelect('hxsub') +
+      '<div class="row"><div><label class="f">الوقت بالدقايق (اختياري)</label><input type="number" id="hxmin" min="0" placeholder="0"></div><div><label class="f">الدرجة الكلية (اختياري)</label><input type="number" id="hxtot" min="0" placeholder="0"></div></div>' +
+      '<label class="f">الملف</label><input type="file" id="hxf" accept=".html,.htm,text/html">' +
+      '<div style="margin-top:12px"><button class="btn sm" onclick="A.exHtmlAdd()">ارفع وانشر</button> <span id="hxbusy" class="mut"></span></div>' +
+      '<details style="margin-top:10px"><summary>ربط الملف بالمنصة</summary><div class="hint" dir="ltr" style="white-space:pre-wrap;text-align:left">parent.postMessage({bp:"exam",type:"done",score:8,total:10,answers:{q1:2}},"*")</div></details></div>';
+    if (!hx.length) return h;
+    h += '<h3 class="kufi" style="margin:14px 0 8px">نتايج امتحانات الـHTML</h3>' + hx.map(function (e) {
+      var subs = (BP.C.exam_subs || []).filter(function (r) { return r.data.exam === e._id; }).sort(function (a, b) { return (b.data.ts || 0) - (a.data.ts || 0); });
+      return '<div class="card"><h3>' + esc(e.title) + '</h3>' + (subs.length ? subs.map(function (r) { var d = r.data; return '<div class="blk"><div style="flex:1"><b>' + esc(d.name || stuName(r.owner)) + '</b><span class="n">' + (d.noScore || d.score == null ? 'اتسلّم من غير درجة تلقائية' : 'الدرجة ' + d.score + (d.total ? ' من ' + d.total : '')) + ' - ' + BP.fmtTs(d.ts) + (d.expired ? ' - الوقت خلص' : '') + '</span></div></div>'; }).join('') : '<div class="mut">محدش سلّم لسه.</div>') + '</div>';
+    }).join('');
+    return h;
+  }
+  A.exHtmlAdd = async function () {
+    var t = val('hxttl').trim(), f = BP.$('hxf').files[0];
+    if (!t) { alert('اكتب اسم الامتحان'); return; }
+    if (!f) { alert('اختار ملف HTML'); return; }
+    if (!/\.html?$/i.test(f.name)) { alert('الملف لازم يكون .html'); return; }
+    var url = '';
+    try { BP.$('hxbusy').textContent = 'بيرفع الملف...'; url = await BP.db.upload('exams/' + Date.now() + '-' + f.name.replace(/[^\w.\-]+/g, '_'), f); }
+    catch (e) { alert(e.message); BP.$('hxbusy').textContent = ''; return; }
+    BP.$('hxbusy').textContent = '';
+    await put('exams', BP.uid('ex'), { title: t, sub: val('hxsub'), date: '', minutes: +val('hxmin') || 0, htmlTotal: +val('hxtot') || 0, html: url, active: true, qs: [], ts: Date.now() });
+    await reload(['exams']);
   };
 
   /* ---- grading essays ---- */
@@ -1500,8 +1533,8 @@ window.BP_CONFIG = {
   /* ---- summaries ---- */
   PANELS.sums = function () {
     var list = BP.rows('summaries').sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
-    return '<div class="card"><h3>ضيف ملخص</h3><label class="f">المادة</label>' + subSelect('ssub') + '<label class="f">العنوان</label><input type="text" id="sttl"><label class="f">PDF (ارفع ملف)</label><input type="file" id="sf" accept="application/pdf"><label class="f">أو لينك الملخص على البوت (تليجرام)</label><input type="url" id="stg" dir="ltr" placeholder="https://t.me/..."><div style="margin-top:12px"><button class="btn sm" onclick="A.sumAdd()">ضيف</button> <span id="sbusy" class="mut"></span></div></div>' +
-      list.map(function (s) { return '<div class="blk"><div style="flex:1"><b>' + esc(s.title) + '</b><span class="n">' + esc(s.sub) + (s.pdf ? ' - PDF' : '') + (s.tg ? ' - تليجرام' : '') + '</span></div><button class="chip" onclick="A.sumDel(\'' + s._id + '\')">مسح</button></div>'; }).join('');
+    return '<div class="card"><h3>ضيف ملخص</h3><label class="f">المادة</label>' + subSelect('ssub') + '<label class="f">العنوان</label><input type="text" id="sttl"><label class="f">PDF (ارفع ملف)</label><input type="file" id="sf" accept="application/pdf"><label class="f">أو صفحة HTML (بتتعرض جوه المنصة كصفحة كاملة)</label><input type="file" id="sh" accept=".html,.htm,text/html"><label class="f">أو لينك الملخص على البوت (تليجرام)</label><input type="url" id="stg" dir="ltr" placeholder="https://t.me/..."><div style="margin-top:12px"><button class="btn sm" onclick="A.sumAdd()">ضيف</button> <span id="sbusy" class="mut"></span></div></div>' +
+      list.map(function (s) { return '<div class="blk"><div style="flex:1"><b>' + esc(s.title) + '</b><span class="n">' + esc(s.sub) + (s.html ? ' - HTML' : '') + (s.pdf ? ' - PDF' : '') + (s.tg ? ' - تليجرام' : '') + '</span></div><button class="chip" onclick="A.sumDel(\'' + s._id + '\')">مسح</button></div>'; }).join('');
   };
   function storagePath(u) { var m = String(u || '').match(/\/object\/public\/files\/(.+)$/); return m ? decodeURIComponent(m[1]) : null; }
   A.sumDel = async function (id) {
@@ -1513,11 +1546,17 @@ window.BP_CONFIG = {
     await reload(['summaries']);
   };
   A.sumAdd = async function () {
-    var t = val('sttl').trim(), tg = val('stg').trim(), f = BP.$('sf').files[0], pdf = '';
-    if (!t) { alert('اكتب العنوان'); return; } if (!f && !tg) { alert('ارفع PDF أو حط لينك البوت'); return; }
+    var t = val('sttl').trim(), tg = val('stg').trim(), f = BP.$('sf').files[0], hf = BP.$('sh') ? BP.$('sh').files[0] : null, pdf = '', html = '';
+    if (!t) { alert('اكتب العنوان'); return; } if (!f && !tg && !hf) { alert('ارفع PDF أو صفحة HTML أو حط لينك البوت'); return; }
     if (tg && !/^https:\/\//i.test(tg)) { alert('اللينك لازم يبدأ بـ https://'); return; }
-    try { if (f) { BP.$('sbusy').textContent = 'بيرفع الملف...'; pdf = await BP.db.upload('summaries/' + Date.now() + '-' + f.name.replace(/[^\w.\-]+/g, '_'), f); } } catch (e) { alert(e.message); BP.$('sbusy').textContent = ''; return; }
-    await put('summaries', BP.uid('sm'), { sub: val('ssub'), title: t, pdf: pdf, tg: tg, ts: Date.now() }); await reload(['summaries']);
+    if (hf && !/\.html?$/i.test(hf.name)) { alert('ملف الـHTML لازم يكون بامتداد .html'); return; }
+    try {
+      BP.$('sbusy').textContent = 'بيرفع الملف...';
+      if (f) pdf = await BP.db.upload('summaries/' + Date.now() + '-' + f.name.replace(/[^\w.\-]+/g, '_'), f);
+      if (hf) html = await BP.db.upload('summaries/' + Date.now() + '-' + hf.name.replace(/[^\w.\-]+/g, '_'), hf);
+    } catch (e) { alert(e.message); BP.$('sbusy').textContent = ''; return; }
+    BP.$('sbusy').textContent = '';
+    await put('summaries', BP.uid('sm'), { sub: val('ssub'), title: t, pdf: pdf, html: html, tg: tg, ts: Date.now() }); await reload(['summaries']);
   };
 
   /* ---- words ---- */
@@ -1576,5 +1615,130 @@ window.BP_CONFIG = {
 })(window.BP);
 
 </script>
+
+<script>
+/* محتوى HTML جوه المنصة: ملخصات وامتحانات مرفوعة كصفحة واحدة.
+ أي صفحة مرفوعة بتشتغل جوه iframe معزول (sandbox) من غير allow-same-origin، يعني أصلها opaque
+ ومش قادرة توصل لبيانات المنصة ولا للـstorage ولا للـsession. الامتحان بيتكلم مع المنصة
+ بالـpostMessage بس، والمنصة بتتحقق إن الرسالة جاية من الـiframe نفسه. */
+(function (BP) {
+var A = window.A, esc = BP.esc;
+var cur = null, tickT = null;
+
+function param() { var h = location.hash || '', i = h.indexOf('?'); return i < 0 ? '' : decodeURIComponent(h.slice(i + 1)); }
+function byId(col, id) { return BP.rows(col).find(function (r) { return r._id === id; }); }
+function subOf(id) { var r = (BP.C.exam_subs || []).find(function (x) { return x.id === id + ':' + BP.user.uid; }); return r ? r.data : null; }
+function left(run) { return run && run.dl ? Math.max(0, run.dl - Date.now()) : 0; }
+function fmt(ms) { var s = Math.floor(ms / 1000), m = Math.floor(s / 60); return (m < 10 ? '0' : '') + m + ':' + ((s % 60) < 10 ? '0' : '') + (s % 60); }
+function num(v) { v = +v; return isFinite(v) ? v : null; }
+function frameStyle() { return 'width:100%;height:calc(100vh - 240px);min-height:560px;display:block;border:1px solid var(--k4);border-radius:14px;background:#fff'; }
+function back(r) { return '<div class="nav2" style="margin-top:10px"><button class="btn ghost" onclick="BP.go(\'' + r + '\')">رجوع</button></div>'; }
+
+/* ---------- summaries ---------- */
+A.sumOpen = function (id) { BP.go('sumview?' + id); };
+BP.screens.sumview = function () {
+  var s = byId('summaries', param());
+  if (!s || !s.html) return '<h2 class="title">الملخص</h2><div class="card mut">الملخص مش موجود.</div>' + back('summaries');
+  return '<div class="sub-h"><h2 class="title" style="margin:0">' + esc(s.title) + '</h2><button class="chip" onclick="BP.go(\'summaries\')">رجوع</button></div>' +
+    '<div class="hint" style="margin:6px 0">' + esc(s.sub || '') + '</div>' +
+    '<iframe sandbox="allow-scripts allow-popups allow-forms" referrerpolicy="no-referrer" src="' + esc(s.html) + '" title="' + esc(s.title) + '" style="' + frameStyle() + '"></iframe>';
+};
+
+/* ---------- exams ---------- */
+A.exOpen = function (id) { BP.go('examview?' + id); };
+
+function ensure(id) {
+  var ex = byId('exams', id); if (!ex || !ex.html) return null;
+  var done = subOf(id);
+  if (done) return { id: id, ex: ex, done: done };
+  var runs = BP.S.runs || (BP.S.runs = {}), r = runs[id];
+  if (!r) { var now = Date.now(); r = runs[id] = { st: now, dl: (+ex.minutes ? now + (+ex.minutes) * 60000 : 0), answers: {} }; BP.save(); }
+  return { id: id, ex: ex, run: r };
+}
+
+BP.screens.examview = function () {
+  var id = param(), c = ensure(id);
+  if (!c) return '<h2 class="title">الامتحان</h2><div class="card mut">الامتحان مش موجود.</div>' + back('exams');
+  cur = c;
+  if (c.done) { cur = null; return resultCard(c.ex, c.done); }
+  if (c.run.dl && left(c.run) <= 0) return '<h2 class="title">' + esc(c.ex.title) + '</h2><div class="card">خلص وقت الامتحان. بيتم تسليم آخر إجابات اتحفظت.</div>' + back('exams');
+  var resumed = c.run.answers && Object.keys(c.run.answers).length;
+  return '<div class="sub-h"><h2 class="title" style="margin:0">' + esc(c.ex.title) + '</h2>' + (c.run.dl ? '<div id="extime" class="chip on" dir="ltr" style="font-variant-numeric:tabular-nums">' + fmt(left(c.run)) + '</div>' : '') + '</div>' +
+    '<div class="hint" style="margin:6px 0">' + esc(c.ex.sub || '') + (resumed ? ' - بتكمل من حيث وقفت، إجاباتك اللي فاتت رجعت' : '') + '. إجاباتك بتتحفظ أول بأول.</div>' +
+    '<iframe id="exframe" sandbox="allow-scripts allow-popups allow-forms" referrerpolicy="no-referrer" src="' + esc(c.ex.html) + '" title="' + esc(c.ex.title) + '" style="' + frameStyle() + '"></iframe>' +
+    '<div class="nav2" style="margin-top:10px"><button class="btn ghost" onclick="BP.go(\'exams\')">خروج (محفوظ)</button><button class="btn" onclick="A.exFinishNow()">سلّم الامتحان</button></div>';
+};
+
+function resultCard(ex, d) {
+  var score = (d.noScore || d.score == null) ? '' : '<div class="card" style="text-align:center">' + BP.stat(d.score + (d.total ? ' / ' + d.total : ''), 'درجتك', 'var(--yt)') + '</div>';
+  var n = d.answers ? Object.keys(d.answers).length : 0;
+  return '<h2 class="title">' + esc(ex.title) + '</h2>' + (score || '<div class="card">اتسلّم الامتحان. الامتحان ده مش بيبعت درجة تلقائية، الإدارة هتشوف تسليمك.</div>') +
+    '<div class="card"><div class="mut">اتسلّم: ' + BP.fmtTs(d.ts) + (n ? ' - فيه ' + n + ' إجابة محفوظة' : '') + (d.expired ? ' - الوقت كان خلص' : '') + '</div></div>' + back('exams');
+}
+
+function post(m) { var fr = document.getElementById('exframe'); if (fr && fr.contentWindow) { m.bp = 'host'; try { fr.contentWindow.postMessage(m, '*'); } catch (e) {} } }
+function updTime() {
+  var el = document.getElementById('extime');
+  if (el && cur && cur.run) el.textContent = fmt(left(cur.run));
+}
+
+function onMsg(e) {
+  var fr = document.getElementById('exframe');
+  if (!fr || e.source !== fr.contentWindow) return;          /* الرسالة لازم تكون من الـiframe بتاعنا */
+  var d = e.data;
+  if (!d || typeof d !== 'object' || d.bp !== 'exam') return;
+  if (!cur || !cur.run) return;
+  if (d.type === 'ready') post({ type: 'init', title: cur.ex.title, minutes: +cur.ex.minutes || 0, remaining: left(cur.run), answers: cur.run.answers || {} });
+  else if (d.type === 'progress') { if (d.answers && typeof d.answers === 'object') { cur.run.answers = d.answers; BP.save(); } }
+  else if (d.type === 'done') { clearTimeout(subT); finishRun(cur.ex, cur.run, { score: num(d.score), total: num(d.total), answers: (d.answers && typeof d.answers === 'object') ? d.answers : null }); }
+}
+window.addEventListener('message', onMsg);
+
+async function finishRun(ex, run, o) {
+  o = o || {};
+  if (!ex || !run) return;
+  var answers = o.answers || run.answers || {};
+  var score = num(o.score), total = num(o.total);
+  if (total == null || total === 0) total = +ex.htmlTotal || 0;
+  var d = { exam: ex._id, title: ex.title, sub: ex.sub || '', name: BP.S.name || '', html: true, ts: Date.now(),
+    date: BP.isoFromDay(BP.dayNo()), answers: answers, score: score, total: total || 0,
+    mcq: score == null ? 0 : score, mcqMax: total || 0, essays: [], status: 'graded',
+    noScore: score == null, expired: !!o.expired };
+  clearInterval(tickT);
+  if (BP.S.runs) { delete BP.S.runs[ex._id]; BP.save(); }
+  try { await BP.db.put('exam_subs', ex._id + ':' + BP.user.uid, d, BP.user.uid); }
+  catch (err) { alert('النتيجة متحفظتش على السيرفر: ' + err.message); }
+  try { await BP.refresh(['exam_subs']); } catch (e2) {}
+  cur = { id: ex._id, ex: ex, done: d };
+  if (BP.route() === 'examview') BP.rerender(); else BP.render();
+}
+
+var subT = null;
+A.exFinishNow = function () {
+  if (!cur || !cur.run) return;
+  if (!confirm('تسلّم الامتحان دلوقتي؟ مش هتقدر ترجع تعدّل.')) return;
+  var c = cur;
+  post({ type: 'submit' });
+  clearTimeout(subT);
+  subT = setTimeout(function () { if (cur === c && cur.run) finishRun(c.ex, c.run, {}); }, 900);
+};
+
+BP.screens.examview.after = function () {
+  clearInterval(tickT);
+  if (!cur || !cur.run) return;
+  if (cur.run.dl && left(cur.run) <= 0) { finishRun(cur.ex, cur.run, { expired: true }); return; }
+  updTime();
+  if (!cur.run.dl) return;
+  tickT = setInterval(function () {
+    if (!cur || !cur.run) { clearInterval(tickT); return; }
+    var l = left(cur.run);
+    updTime();
+    post({ type: 'tick', remaining: l });
+    if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }); }
+  }, 1000);
+};
+})(window.BP);
+</script>
 </body>
-</html>
+
+                                </html>

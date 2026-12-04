@@ -2504,27 +2504,29 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
       '<div class="kufi" style="color:var(--yt);font-size:19px;margin:8px 0 2px">' + esc(c.name) + '</div><div class="mut">' + sub + '</div><div class="mut" style="font-size:12px;margin-top:2px">' + c.work + ' دقيقة مذاكرة + ' + c.rest + ' راحة - ' + BP.campHours(c) + '</div>' +
       '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">' + (m ? '<span class="chip on">انضممت</span><button class="btn sm" onclick="BP.go(\'camp\')">' + (st.k === 'soon' ? 'التفاصيل' : 'ادخل المعسكر') + '</button>' : '<button class="btn sm" onclick="A.campJoin(\'' + c._id + '\')">انضم</button><button class="btn sm ghost" onclick="BP.go(\'camp\')">التفاصيل</button>') + '</div></div>';
   };
-  A.campJoin = function (id) { try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {} var S = BP.S; if (!S.camps) S.camps = {}; if (!S.camps[id]) S.camps[id] = { at: Date.now(), plan: '', done: {} }; BP.save(); BP.rerender(); };
+  A.campJoin = function (id) { try { BP.db.rpc('camp_join', { c: id }).catch(function () {}); } catch (e) {} try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {} var S = BP.S; if (!S.camps) S.camps = {}; if (!S.camps[id]) S.camps[id] = { at: Date.now(), plan: '', done: {} }; BP.save(); BP.rerender(); };
   A.campLeave = function (id) { if (!confirm('تلغي انضمامك؟')) return; delete BP.S.camps[id]; BP.save(); BP.rerender(); };
   A.campPlan = function (id) { var m = mine(id), el = BP.$('cmpplan'); if (m && el) { m.plan = String(el.value || '').slice(0, 300); BP.save(); } };
   var PT_SESSION = 1, PT_BONUS = 3;
   BP.campPts = function () {
-    var ws = BP.weekStart(), t = 0, w = 0, cs = BP.S.camps || {};
-    Object.keys(cs).forEach(function (id) { var m = cs[id], d = m.done || {}; Object.keys(d).forEach(function (k) { t += PT_SESSION; if (+d[k] >= ws) w += PT_SESSION; }); if (m.bonus) { t += PT_BONUS; if (+m.bonus >= ws) w += PT_BONUS; } });
-    return { total: t, week: w };
+    /* camp points are now counted on the server (leaderboard), so nothing is added locally */
+    return { total: 0, week: 0 };
   };
   function sessionEnd(c, k) { return Math.min(BP.campMs(c.date, c.from) + (k - 1) * (c.work + c.rest) * 60000 + c.work * 60000, BP.campMs(c.date, c.to)); }
-  A.campDone = function (id, k) {
+  A.campDone = async function (id, k) {
     var m = mine(id), c = BP.campList().filter(function (x) { return x._id === id; })[0]; if (!m || !c) return;
     m.done = m.done || {};
-    if (m.done[k]) { delete m.done[k]; m.bonus = 0; }
-    else {
-      if (Date.now() < sessionEnd(c, k)) { alert('الجلسة دي لسه ما خلصتش. علّم عليها أول ما وقت المذاكرة بتاعها يخلص.'); return; }
-      if (m.at > sessionEnd(c, k)) { alert('انضميت بعد الجلسة دي ما خلصت، فمش بتتحسب.'); return; }
-      m.done[k] = BP.dayNo();
-      var tot = BP.campState(c).total; if (Object.keys(m.done).length >= tot && !m.bonus) { m.bonus = BP.dayNo(); }
+    if (m.done[k]) return;
+    if (Date.now() < sessionEnd(c, k)) { alert('الجلسة دي لسه ما خلصتش. علّم عليها أول ما وقت المذاكرة بتاعها يخلص.'); return; }
+    if (m.at > sessionEnd(c, k)) { alert('انضميت بعد الجلسة دي ما خلصت، فمش بتتحسب.'); return; }
+    try { await BP.db.rpc('camp_mark', { c: id, k: k }); }
+    catch (e) {
+      var t = String(e && e.message || e), msg = /not_yet/.test(t) ? 'الجلسة دي لسه ما خلصتش.' : /joined_late/.test(t) ? 'انضميت بعد الجلسة دي ما خلصت، فمش بتتحسب.' : /not_joined/.test(t) ? 'انضم للمعسكر الأول وبعدها علّم جلساتك.' : /closed/.test(t) ? 'وقت تعليم الجلسات خلص.' : 'التعليم فشل. جرّب تاني.';
+      alert(msg); return;
     }
-    BP.save(); BP.rerender();
+    m.done[k] = BP.dayNo();
+    var tot = BP.campState(c).total; if (Object.keys(m.done).length >= tot && !m.bonus) m.bonus = BP.dayNo();
+    BP.save(); try { await BP.refreshLB(); } catch (e) {} BP.rerender();
   };
   BP.screens.camp = function () {
     var c = BP.campCur(), h = '<h2 class="title">المعسكر</h2>';
@@ -2542,7 +2544,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     if (m) {
       h += '<div class="card"><label class="f" style="margin-top:0">هتذاكر إيه النهاردة؟</label><input type="text" id="cmpplan" maxlength="300" placeholder="اكتب المادة والدرس قبل ما تبدأ" value="' + esc(m.plan || '') + '" onchange="A.campPlan(\'' + c._id + '\')">';
       var chips = ''; for (var k = 1; k <= st.total; k++) { var cur = (st.k === 'work' || st.k === 'rest') && st.n === k, locked = !(m.done && m.done[k]) && Date.now() < sessionEnd(c, k); chips += '<button class="chip ' + (m.done && m.done[k] ? 'on' : '') + '" style="' + (cur ? 'border-color:var(--y);' : '') + (locked ? 'opacity:.45' : '') + '" onclick="A.campDone(\'' + c._id + '\',' + k + ')">' + k + '</button>'; }
-      h += '<div class="mut" style="margin:14px 0 6px;font-size:13px">علّم على كل جلسة خلّصتها بعد ما وقتها يخلص: نقطة لكل جلسة، و' + PT_BONUS + ' نقط بونص لو خلّصت كل الجلسات (' + Object.keys(m.done || {}).length + ' من ' + st.total + ')</div><div class="chips">' + chips + '</div></div>';
+      h += '<div class="mut" style="margin:14px 0 6px;font-size:13px">علّم على كل جلسة خلّصتها بعد ما وقتها يخلص: نقطة لكل جلسة، و' + PT_BONUS + ' نقط بونص لو خلّصت كل الجلسات. التعليم نهائي ومتحقق منه على السيرفر (' + Object.keys(m.done || {}).length + ' من ' + st.total + ')</div><div class="chips">' + chips + '</div></div>';
     }
     h += '<div class="card"><h3>القواعد</h3>' + (c.rules || []).map(function (r, i) { return '<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--k4)"><span style="color:var(--yt);font-weight:700">' + (i + 1) + '</span><span>' + esc(r) + '</span></div>'; }).join('') + (c.note ? '<div class="hint" style="margin-top:12px">' + esc(c.note) + '</div>' : '') + '</div>';
     if (m) h += '<button class="btn ghost" onclick="A.campLeave(\'' + c._id + '\')">إلغاء الانضمام</button>';
@@ -2633,13 +2635,29 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
       if (c.active === false) return;
       var st = BP.campState(c); if (st.k !== 'soon' || st.left > 30 * 60000 + 20000) return;
       var key = 'bp:campRem:' + BP.user.uid + ':' + c._id; if (localStorage.getItem(key)) return;
-      localStorage.setItem(key, '1');
+      localStorage.setItem(key, '1'); BP._campShown = c._id; BP.campCache();
       var joined = !!(BP.S.camps || {})[c._id], mins = Math.max(1, Math.round(st.left / 60000));
       show(joined ? 'معسكر ' + c.name + ' بيبدأ بعد ' + mins + ' دقيقة. جهّز المادة وابعد الموبايل.' : 'معسكر ' + c.name + ' بيبدأ بعد ' + mins + ' دقيقة. لسه تقدر تنضم.');
       try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
       if (BP.route() === 'home') BP.render();
     });
   };
+  BP.campCache = function () {
+    try {
+      if (!window.caches || !BP.S || !BP.user) return;
+      var l = BP.campList().filter(function (c) { return c.active !== false && BP.campState(c).k === 'soon'; }).sort(function (a, b) { return BP.campMs(a.date, a.from) - BP.campMs(b.date, b.from); }), c = l[0];
+      caches.open('bp-v4').then(function (ch) {
+        if (!c) return ch.delete('camp-info');
+        return ch.match('camp-info').then(function (old) {
+          return (old ? old.json() : Promise.resolve(null)).then(function (o) {
+            var info = { id: c._id, name: c.name, start: BP.campMs(c.date, c.from), joined: !!(BP.S.camps || {})[c._id], shown: BP._campShown === c._id || (o && o.id === c._id ? !!o.shown : false) };
+            return ch.put('camp-info', new Response(JSON.stringify(info)));
+          });
+        });
+      });
+    } catch (e) {}
+  };
+  setInterval(BP.campCache, 30000); setTimeout(BP.campCache, 5000);
   setInterval(BP.campRemind, 20000); setTimeout(BP.campRemind, 4000);
 })(window.BP);
 </script>

@@ -2138,7 +2138,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     return h;
   };
   BP.salahWeek = function () { var s = st(), ws = BP.weekStart(), t = 0; Object.keys(s.days).forEach(function (d) { if (+d >= ws) Object.keys(s.days[d]).forEach(function (k) { t += +s.days[d][k] || 0; }); }); return t; };
-  BP.salahPub = function () { var s = st(); if (BP.S.religion !== 'muslim') return {}; return { sal: BP.salahTotal(), salW: BP.salahWeek(), salWs: BP.weekStart() }; };
+  BP.salahPub = function () { var s = st(); if (!s.pub || BP.S.religion !== 'muslim') return {}; return { sal: BP.salahTotal(), salW: BP.salahWeek(), salWs: BP.weekStart() }; };
   var btab = 'week';
   A.salahPubSet = function (v) { st().pub = !!v; BP.save(); BP.rerender(); };
   A.salahTab = function (t) { btab = t; BP.rerender(); };
@@ -2148,9 +2148,10 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     var list = (BP.C.scores || []).filter(function (r) { return r.data && r.data.sal != null; }).map(function (r) {
       var d = r.data; return { uid: r.id, name: d.name, photo: d.photo, team: d.team, week: d.salWs === ws ? (d.salW || 0) : 0, total: d.sal || 0 };
     }).sort(function (a, b) { return b[btab] - a[btab]; });
-    var h = '<h2 class="title">متصدرين الصلوات</h2><p class="mut">ترتيب منفصل عن متصدرين النقاط. بيظهر فيه كل الطلاب المسلمين.</p>';
-        h += '<div class="chips" style="margin-bottom:12px"><button class="chip ' + (btab === 'week' ? 'on' : '') + '" onclick="A.salahTab(\'week\')">الأسبوع</button><button class="chip ' + (btab === 'total' ? 'on' : '') + '" onclick="A.salahTab(\'total\')">تراكمي</button></div>';
-    if (!list.length) return h + '<div class="card mut">لسه مفيش حد سجّل صلواته.</div>';
+    var h = '<h2 class="title">متصدرين الصلوات</h2><p class="mut">ترتيب منفصل عن متصدرين النقاط. بيظهر فيه بس اللي فعّل الظهور.</p>';
+        h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>اظهر في ترتيب الصلوات</b><div class="mut" style="font-size:12px">اسمك ونقاط صلواتك بس هيظهروا للمشتركين. ممكن تقفله في أي وقت.</div></div><button class="chip ' + (st().pub ? 'on' : '') + '" onclick="A.salahPubSet(' + (st().pub ? 'false' : 'true') + ')">' + (st().pub ? 'شغّال' : 'مقفول') + '</button></div></div>';
+    h += '<div class="chips" style="margin-bottom:12px"><button class="chip ' + (btab === 'week' ? 'on' : '') + '" onclick="A.salahTab(\'week\')">الأسبوع</button><button class="chip ' + (btab === 'total' ? 'on' : '') + '" onclick="A.salahTab(\'total\')">تراكمي</button></div>';
+    if (!list.length) return h + '<div class="card mut">لسه محدش فعّل الظهور في الترتيب.</div>';
     h += list.map(function (r, i) {
       return '<div class="blk" style="align-items:center;' + (r.uid === me ? 'border-inline-start-color:var(--y);background:var(--hl)' : '') + '"><b class="kufi" style="min-width:26px;color:var(--yt)">' + (i + 1) + '</b><div style="flex:1"><b>' + esc(r.name || 'طالب') + '</b><span class="n">' + (r.team === 'girls' ? 'البنات' : 'الولاد') + '</span></div><b class="kufi" style="color:var(--yt)">' + r[btab] + '</b></div>';
     }).join('');

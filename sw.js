@@ -13,10 +13,15 @@ var TITLE = 'بكالوريا بلس', BODY = 'فيه جديد على المنص
 self.addEventListener('push', function (e) {
   var body = BODY;
   try { if (e.data) { var t = e.data.text(); if (t) body = t; } } catch (err) {}
-  e.waitUntil(
-    self.registration.showNotification(TITLE, { body: body, icon: '4-icon-192.png', badge: '4-icon-192.png', dir: 'rtl', lang: 'ar', data: { url: './' } })
-      .then(function () { return caches.open(V).then(function (c) { return c.put('last-push', new Response(JSON.stringify({ ts: Date.now() }))); }); })
-  );
+  e.waitUntil((async function () {
+    /* camp reminder: the app saves the next camp in the cache; the server tickle shows its text once, within 32 minutes of the start */
+    try {
+      var ch = await caches.open(V), m = await ch.match('camp-info');
+      if (m) { var c = await m.json(), left = c.start - Date.now(); if (!c.shown && left > 0 && left <= 32 * 60000) { body = 'معسكر ' + c.name + ' بيبدأ بعد ' + Math.max(1, Math.round(left / 60000)) + ' دقيقة' + (c.joined ? '. جهّز مادتك وابعد الموبايل.' : '. لسه تقدر تنضم.'); c.shown = true; await ch.put('camp-info', new Response(JSON.stringify(c))); } }
+    } catch (err) {}
+    await self.registration.showNotification(TITLE, { body: body, icon: '4-icon-192.png', badge: '4-icon-192.png', dir: 'rtl', lang: 'ar', data: { url: './' } });
+    try { var c2 = await caches.open(V); await c2.put('last-push', new Response(JSON.stringify({ ts: Date.now() }))); } catch (err) {}
+  })());
 });
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();

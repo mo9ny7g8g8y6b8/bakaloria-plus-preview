@@ -441,6 +441,7 @@ window.BP_CONFIG = {
       if (BP.S.identDone) {
         var sc = { name: BP.S.name, photo: BP.S.photo || null, track: BP.S.track || null, team: BP.S.team || null };
         if (BP.salahPub) Object.assign(sc, BP.salahPub());
+        sc.cj = Object.keys(BP.S.camps || {}).slice(-6);
         await BP.db.put('scores', BP.user.uid, sc, BP.user.uid);
         var list = BP.C.scores || (BP.C.scores = []);
         var i = list.findIndex(function (x) { return x.id === BP.user.uid; }), rec = { id: BP.user.uid, owner: BP.user.uid, data: sc };
@@ -499,7 +500,7 @@ window.BP_CONFIG = {
   BP.go = function (r) { location.hash = '#/' + r; };
   window.addEventListener('hashchange', function () { if (BP.S) BP.render(); });
   var NAV = [['home', 'الرئيسية'], ['exams', 'الامتحانات'], ['library', 'المكتبة'], ['forum', 'المنتدى'], ['more', 'المزيد']];
-  var MORE_OF = ['arena', 'words', 'focus', 'summaries', 'calendar', 'subjects', 'settings', 'admin', 'setup', 'badges', 'invite'];
+  var MORE_OF = ['camp', 'arena', 'words', 'focus', 'summaries', 'calendar', 'subjects', 'settings', 'admin', 'setup', 'badges', 'invite'];
   BP.render = function () {
     var main = $('main'), nav = $('nav');
     var tb = '<button class="chip" onclick="A.theme()">' + (BP.theme() === 'dark' ? 'نهاري' : 'ليلي') + '</button>';
@@ -755,10 +756,11 @@ window.BP_CONFIG = {
     var S = BP.S, td = BP.dayNo(), pts0 = BP.myPts(), sal = (BP.salahTotal ? BP.salahTotal() : 0), pts = { week: pts0.week, total: pts0.total + sal }, lv = BP.level(pts.total), h = '';
     /* notifications */
     var nt = BP.rows('notifs').filter(function (n) { return !n.read; }).sort(function (a, b) { return b.ts - a.ts; });
-    nt.forEach(function (n) { h += '<div class="hint" style="margin:0 0 10px"><b>' + esc(n.title) + '</b><div>' + esc(n.body || '') + '</div><button class="chip" style="margin-top:8px" onclick="A.notifRead(\'' + n._id + '\')">تمام</button></div>'; });
+    nt.forEach(function (n) { h += '<div class="hint" style="margin:0 0 10px"><b>' + esc(n.title) + '</b><div>' + esc(n.body || '') + '</div><button class="chip" style="margin-top:8px" onclick="A.notifRead(\'' + n._id + '\')">تمام</button>' + (n.camp ? ' <button class="chip" style="margin-top:8px" onclick="A.notifRead(\'' + n._id + '\');BP.go(\'camp\')">افتح المعسكر</button>' : '') + '</div>'; });
     /* announcement */
     var an = BP.rows('announcements').filter(function (a) { return a.active !== false && !S.seen['an:' + a._id + ':' + (a.ts || 0)]; }).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); })[0];
     if (an) h += '<div class="card ann"><div class="kufi" style="color:var(--yt);margin-bottom:6px">إعلان: ' + esc(an.title) + '</div><div style="white-space:pre-wrap">' + esc(an.body || '') + '</div><div style="margin-top:10px"><button class="btn sm" onclick="A.annSeen(\'' + an._id + '\',' + (an.ts || 0) + ')">تمام</button></div></div>';
+    if (BP.campHome) h += BP.campHome();
     h += BP.wirdHome();
     if (BP.salahHome) h += BP.salahHome();
     if (BP.teacherHome) h += BP.teacherHome();
@@ -1449,7 +1451,7 @@ window.BP_CONFIG = {
   var seen = null;
   BP.notify = function () {
     if (!window.Notification || Notification.permission !== 'granted') return;
-    var ids = {}; BP.rows('daily_tasks').forEach(function (t) { ids['t' + t._id] = 'مهمة جديدة: ' + t.title; }); BP.rows('exams').forEach(function (e) { ids['e' + e._id] = 'امتحان جديد: ' + e.title; });
+    var ids = {}; BP.rows('daily_tasks').forEach(function (t) { ids['t' + t._id] = 'مهمة جديدة: ' + t.title; }); BP.rows('exams').forEach(function (e) { ids['e' + e._id] = 'امتحان جديد: ' + e.title; }); if (BP.campList) BP.campList().forEach(function (c) { if (c.active !== false) ids['c' + c._id] = 'معسكر: ' + c.name; });
     BP.rows('announcements').forEach(function (a) { if (a.active !== false) ids['a' + a._id + (a.ts || '')] = 'إعلان: ' + a.title; }); BP.rows('notifs').forEach(function (n) { if (!n.read) ids['n' + n._id] = n.title; });
     var store = JSON.parse(localStorage.getItem('bp:notified:' + BP.user.uid) || 'null');
     if (!store) { localStorage.setItem('bp:notified:' + BP.user.uid, JSON.stringify(Object.keys(ids))); return; }
@@ -1459,7 +1461,7 @@ window.BP_CONFIG = {
 
   /* ---- More ---- */
   BP.screens.more = function () {
-    var items = [['arena', 'المتصدرين'], ['words', 'احفظ 10 كلمات'], ['focus', 'وضع التركيز'], ['summaries', 'الملخصات'], ['calendar', 'التقويم'], ['badges', 'الشارات والمكافآت'], ['guide', 'دليل الاستخدام'], ['invite', 'ادعُ أصحابك'], ['subjects', 'موادك'], ['settings', 'الإعدادات'], ['admin', 'دخول الإدارة']];
+    var items = [['arena', 'المتصدرين'], ['words', 'احفظ 10 كلمات'], ['camp', 'المعسكر'], ['focus', 'وضع التركيز'], ['summaries', 'الملخصات'], ['calendar', 'التقويم'], ['badges', 'الشارات والمكافآت'], ['guide', 'دليل الاستخدام'], ['invite', 'ادعُ أصحابك'], ['subjects', 'موادك'], ['settings', 'الإعدادات'], ['admin', 'دخول الإدارة']];
     return '<h2 class="title">المزيد</h2>' + items.map(function (i) { return '<button class="opt" onclick="BP.go(\'' + i[0] + '\')"><b>' + i[1] + '</b></button>'; }).join('') + '<div style="margin:10px 0 14px"><button class="btn ghost" style="width:100%" onclick="A.shareLink()">شارك المنصة</button></div>' + '<div class="mut" style="text-align:center;margin-top:10px"><a href="' + (window.BP_CONFIG.botUrl || '#') + '" target="_blank" rel="noopener noreferrer">بوت التليجرام</a></div>';
   };
   function pushB64(k) { var p = '='.repeat((4 - k.length % 4) % 4), b = (k + p).replace(/\-/g, '+').replace(/_/g, '/'), r = new Uint8Array(atob(b).split('').map(function (c) { return c.charCodeAt(0); })); return r; }
@@ -1497,7 +1499,7 @@ window.BP_CONFIG = {
 /* "دخول الإدارة": code entry for students, panel for admins. The owner manages admins by one-time codes. */
 (function (BP) {
   var A = window.A, esc = BP.esc, tab = 'tasks', draft = null, grade = null, libSel = '', msg = '';
-  var TABS = [['tasks', 'المهام'], ['ann', 'الإعلانات'], ['exams', 'الامتحانات'], ['grading', 'التصحيح'], ['lib', 'المكتبة'], ['sums', 'الملخصات'], ['words', 'الكلمات'], ['mod', 'المنتدى والحظر'], ['report', 'التقرير'], ['dq', 'سؤال النهاردة'], ['team', 'الإدارة']];
+  var TABS = [['tasks', 'المهام'], ['ann', 'الإعلانات'], ['camp', 'المعسكر'], ['exams', 'الامتحانات'], ['grading', 'التصحيح'], ['lib', 'المكتبة'], ['sums', 'الملخصات'], ['words', 'الكلمات'], ['mod', 'المنتدى والحظر'], ['report', 'التقرير'], ['dq', 'سؤال النهاردة'], ['team', 'الإدارة']];
   function val(id) { var e = BP.$(id); return e ? e.value : ''; }
   function put(c, id, d, owner) { return BP.db.put(c, id, d, owner || BP.user.uid); }
   async function reload(cols) { await BP.refresh(cols); BP.rerender(); }
@@ -1541,6 +1543,50 @@ window.BP_CONFIG = {
     await reload(['daily_tasks']);
   };
   A.del = async function (col, id) { if (!confirm('تمسح؟')) return; await BP.db.del(col, id); await reload([col]); };
+
+  /* ---- camp (المعسكر) ---- */
+  var CAMP_RULES = 'الموبايل بعيد عنك\nحدد هتذاكر إيه قبل ما تبدأ\nخلّص مادة قبل ما تنقل للتانية\nالبريك للراحة بس\nمتقارنش نفسك بحد';
+  var CAMP_NOTE = 'مش مطلوب تكون مثالي، المطلوب تبدأ وتكمل';
+  PANELS.camp = function () {
+    var list = BP.campList(), td = BP.isoFromDay(BP.dayNo());
+    var h = '<div class="card"><h3>اعمل معسكر</h3><label class="f">اسم المعسكر</label><input type="text" id="cpn" placeholder="مثال: معسكر أبطال تانية بكالوريا 2027">' +
+      '<label class="f">اليوم</label><input type="date" id="cpd" value="' + td + '">' +
+      '<div style="display:flex;gap:10px"><div style="flex:1"><label class="f">من</label><input type="time" id="cpf" value="17:30"></div><div style="flex:1"><label class="f">لـ</label><input type="time" id="cpt" value="20:00"></div></div>' +
+      '<div style="display:flex;gap:10px"><div style="flex:1"><label class="f">مذاكرة (دقيقة)</label><input type="number" id="cpw" value="30" min="5" max="120" inputmode="numeric"></div><div style="flex:1"><label class="f">راحة (دقيقة)</label><input type="number" id="cpr" value="5" min="1" max="60" inputmode="numeric"></div></div>' +
+      '<label class="f">القواعد (كل قاعدة في سطر)</label><textarea id="cpl" rows="6">' + esc(CAMP_RULES) + '</textarea>' +
+      '<label class="f">جملة تشجيع (اختياري)</label><input type="text" id="cpq" value="' + esc(CAMP_NOTE) + '">' +
+      '<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="cpnt" checked style="width:auto"> ابعت إشعار لكل الطلبة</label>' +
+      '<div style="margin-top:12px"><button class="btn" onclick="A.campAdd()">انشر المعسكر</button></div></div>';
+    h += '<h3 class="kufi" style="margin:10px 0">المعسكرات</h3>';
+    if (!list.length) return h + '<div class="mut">لسه مفيش معسكرات.</div>';
+    return h + list.map(function (c) {
+      var j = BP.campJoined(c._id), st = BP.campState(c);
+      return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(c.name) + '</b><span class="tag y">' + (c.active === false ? 'موقوف' : st.label) + '</span></div>' +
+        '<div class="mut" style="margin:6px 0">' + esc(c.date) + ' من ' + esc(c.from) + ' لـ ' + esc(c.to) + ' - ' + c.work + ' مذاكرة + ' + c.rest + ' راحة - ' + BP.campHours(c) + '</div>' +
+        '<div><b>' + j.length + '</b> منضم' + (j.length ? '<div class="mut" style="font-size:12px;margin-top:4px">' + j.map(function (x) { return esc(x.name || 'طالب'); }).join('، ') + '</div>' : '') + '</div>' +
+        '<div class="chips" style="margin-top:10px"><button class="chip" onclick="A.campTgl(\'' + c._id + '\')">' + (c.active === false ? 'شغّل' : 'وقّف') + '</button><button class="chip" onclick="A.campNotify(\'' + c._id + '\')">ابعت الإشعار تاني</button><button class="chip" onclick="A.campDel(\'' + c._id + '\')">شيل</button></div></div>';
+    }).join('');
+  };
+  async function campNotify(id, c) {
+    var rows = (BP.C.scores || []).map(function (r) { return r.id; });
+    var body = 'يوم ' + c.date.split('-').reverse().join('/') + ' من ' + c.from + ' لـ ' + c.to + '. ادخل وانضم.';
+    await Promise.all(rows.map(function (uid) { return BP.db.put('notifs', BP.uid('nt'), { title: 'معسكر: ' + c.name, body: body, camp: id, ts: Date.now(), read: false }, uid); }));
+    return rows.length;
+  }
+  A.campAdd = async function () {
+    var n = val('cpn').trim(); if (!n) { alert('اكتب اسم المعسكر'); return; }
+    var d = val('cpd'), f = val('cpf'), t = val('cpt'), w = Math.round(+val('cpw')), r = Math.round(+val('cpr'));
+    if (!d || !f || !t) { alert('حدد اليوم والوقت'); return; }
+    if (!(w >= 5 && w <= 120) || !(r >= 1 && r <= 60)) { alert('مدة المذاكرة من 5 لـ 120 والراحة من 1 لـ 60'); return; }
+    if (BP.campMs(d, t) <= BP.campMs(d, f)) { alert('وقت النهاية لازم يكون بعد البداية'); return; }
+    var id = 'camp_' + Date.now().toString(36), c = { name: n, date: d, from: f, to: t, work: w, rest: r, rules: val('cpl').split('\n').map(function (x) { return x.trim(); }).filter(Boolean), note: val('cpq').trim(), active: true, ts: Date.now() };
+    await put('settings', id, c);
+    var cnt = 0; if (BP.$('cpnt') && BP.$('cpnt').checked) { try { cnt = await campNotify(id, c); } catch (e) { alert('المعسكر اتنشر بس الإشعار فيه مشكلة: ' + e.message); } }
+    await reload(['settings', 'notifs']); alert('اتنشر المعسكر' + (cnt ? ' واتبعت الإشعار لـ ' + cnt + ' طالب' : ''));
+  };
+  A.campTgl = async function (id) { var r = BP.C.settings.find(function (x) { return x.id === id; }); r.data.active = r.data.active === false; await put('settings', id, r.data, r.owner); await reload(['settings']); };
+  A.campNotify = async function (id) { var r = BP.C.settings.find(function (x) { return x.id === id; }); if (!r || !confirm('تبعت الإشعار لكل الطلبة؟')) return; var n = await campNotify(id, r.data); await reload(['notifs']); alert('اتبعت لـ ' + n + ' طالب'); };
+  A.campDel = async function (id) { if (!confirm('تمسح المعسكر؟')) return; await BP.db.del('settings', id); await reload(['settings']); };
 
   /* ---- announcements ---- */
   PANELS.ann = function () {
@@ -2408,6 +2454,92 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     var t = T(); t.log.push({ k: matchQ(v), q: v }); if (t.log.length > 8) t.log = t.log.slice(-8); BP.save(); BP.rerender();
   };
   A.tClear = function () { T().log = []; BP.save(); BP.rerender(); };
+})(window.BP);
+</script>
+
+<script>
+/* المعسكر: جلسات مذاكرة جماعية بوقت محدد (مذاكرة + راحة)، الأدمن بينشئها والطالب بينضم */
+(function (BP) {
+  var A = window.A, esc = BP.esc, TZ = 'Africa/Cairo', tick = null;
+  BP.campList = function () { return BP.rows('settings').filter(function (r) { return r._id.indexOf('camp_') === 0 && r.name; }).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); }); };
+  /* wall-clock time in Cairo -> epoch ms (handles Egypt's DST) */
+  BP.campMs = function (iso, hm) {
+    var p = iso.split('-').map(Number), q = hm.split(':').map(Number), g = Date.UTC(p[0], p[1] - 1, p[2], q[0], q[1]);
+    for (var i = 0; i < 2; i++) {
+      var f = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(g)), o = {};
+      f.forEach(function (x) { o[x.type] = +x.value; });
+      var shown = Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute), want = Date.UTC(p[0], p[1] - 1, p[2], q[0], q[1]);
+      g += want - shown;
+    }
+    return g;
+  };
+  function fmt(ms) { ms = Math.max(0, Math.ceil(ms / 1000)); var h = Math.floor(ms / 3600), m = Math.floor(ms % 3600 / 60), s = ms % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s; }
+  BP.campHours = function (c) {
+    var mins = Math.round((BP.campMs(c.date, c.to) - BP.campMs(c.date, c.from)) / 60000), h = Math.floor(mins / 60), r = mins % 60, n = Math.ceil(mins / (c.work + c.rest));
+    return (h ? (h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h + ' ساعات') : '') + (h && r ? ' و ' : '') + (r ? r + ' دقيقة' : '') + ' (' + n + (n <= 10 ? ' جلسات' : ' جلسة') + ')';
+  };
+  BP.campState = function (c, now) {
+    now = now || Date.now();
+    var s = BP.campMs(c.date, c.from), e = BP.campMs(c.date, c.to), cy = (c.work + c.rest) * 60000, total = Math.ceil((e - s) / cy);
+    if (now >= e) return { k: 'ended', label: 'خلص', total: total };
+    if (now < s) return { k: 'soon', label: 'لسه', left: s - now, total: total, s: s, e: e };
+    var el = now - s, k = Math.floor(el / cy), pos = el - k * cy, w = c.work * 60000;
+    if (pos < w) return { k: 'work', label: 'شغّال', n: k + 1, total: total, left: Math.min(w - pos, e - now), s: s, e: e };
+    return { k: 'rest', label: 'شغّال', n: k + 1, total: total, left: Math.min(cy - pos, e - now), s: s, e: e };
+  };
+  BP.campJoined = function (id) { return (BP.C.scores || []).filter(function (r) { return r.data && (r.data.cj || []).indexOf(id) >= 0; }).map(function (r) { return { id: r.id, name: r.data.name }; }); };
+  function mine(id) { return (BP.S.camps || {})[id]; }
+  BP.campCur = function () {
+    var l = BP.campList().filter(function (c) { return c.active !== false && BP.campState(c).k !== 'ended'; });
+    return l.sort(function (a, b) { return BP.campMs(a.date, a.from) - BP.campMs(b.date, b.from); })[0] || null;
+  };
+  var DAYN = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+  function dayLabel(c) { var p = c.date.split('-').map(Number); return DAYN[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()] + ' ' + p[2] + '/' + p[1]; }
+  BP.campHome = function () {
+    var c = BP.campCur(); if (!c) return '';
+    var st = BP.campState(c), j = BP.campJoined(c._id).length, m = mine(c._id);
+    var sub = st.k === 'soon' ? dayLabel(c) + ' من ' + c.from + ' لـ ' + c.to : (st.k === 'work' ? 'شغّال دلوقتي - جلسة مذاكرة ' + st.n + ' من ' + st.total : 'شغّال دلوقتي - راحة ' + c.rest + ' دقايق');
+    return '<div class="card" style="border:1px solid var(--y);background:linear-gradient(160deg,var(--hl),var(--k2))"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="tag y">معسكر</span><span class="mut" style="font-size:12px">' + j + ' منضم</span></div>' +
+      '<div class="kufi" style="color:var(--yt);font-size:19px;margin:8px 0 2px">' + esc(c.name) + '</div><div class="mut">' + sub + '</div><div class="mut" style="font-size:12px;margin-top:2px">' + c.work + ' دقيقة مذاكرة + ' + c.rest + ' راحة - ' + BP.campHours(c) + '</div>' +
+      '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">' + (m ? '<span class="chip on">انضممت</span><button class="btn sm" onclick="BP.go(\'camp\')">' + (st.k === 'soon' ? 'التفاصيل' : 'ادخل المعسكر') + '</button>' : '<button class="btn sm" onclick="A.campJoin(\'' + c._id + '\')">انضم</button><button class="btn sm ghost" onclick="BP.go(\'camp\')">التفاصيل</button>') + '</div></div>';
+  };
+  A.campJoin = function (id) { var S = BP.S; if (!S.camps) S.camps = {}; if (!S.camps[id]) S.camps[id] = { at: Date.now(), plan: '', done: {} }; BP.save(); BP.rerender(); };
+  A.campLeave = function (id) { if (!confirm('تلغي انضمامك؟')) return; delete BP.S.camps[id]; BP.save(); BP.rerender(); };
+  A.campPlan = function (id) { var m = mine(id), el = BP.$('cmpplan'); if (m && el) { m.plan = String(el.value || '').slice(0, 300); BP.save(); } };
+  A.campDone = function (id, k) { var m = mine(id); if (!m) return; m.done = m.done || {}; if (m.done[k]) delete m.done[k]; else m.done[k] = 1; BP.save(); BP.rerender(); };
+  BP.screens.camp = function () {
+    var c = BP.campCur(), h = '<h2 class="title">المعسكر</h2>';
+    if (!c) return h + '<div class="card mut">مفيش معسكر دلوقتي. أول ما الإدارة تنزّل واحد هيظهرلك هنا.</div><button class="btn ghost" onclick="BP.go(\'home\')">رجوع</button>';
+    var st = BP.campState(c), m = mine(c._id), j = BP.campJoined(c._id);
+    h += '<div class="card"><div class="kufi" style="color:var(--yt);font-size:20px">' + esc(c.name) + '</div><div class="mut" style="margin-top:4px">' + dayLabel(c) + ' من ' + c.from + ' لـ ' + c.to + '</div><div class="mut" style="font-size:13px">' + c.work + ' دقيقة مذاكرة + ' + c.rest + ' راحة - ' + BP.campHours(c) + ' - ' + j.length + ' منضم</div></div>';
+    if (!m) {
+      h += '<button class="btn" style="width:100%;margin-bottom:14px" onclick="A.campJoin(\'' + c._id + '\')">انضم للمعسكر</button>';
+    } else if (st.k === 'soon') {
+      h += '<div class="card" style="text-align:center"><div class="mut">بيبدأ كمان</div><div class="kufi" id="cmpct" style="font-size:52px;color:var(--yt);direction:ltr">' + fmt(st.left) + '</div></div>';
+    } else {
+      h += '<div class="card" style="text-align:center"><span class="tag y" id="cmpph">' + (st.k === 'work' ? 'مذاكرة - جلسة ' + st.n + ' من ' + st.total : 'راحة') + '</span><div class="kufi" id="cmpct" style="font-size:64px;color:' + (st.k === 'work' ? 'var(--yt)' : 'var(--grn)') + ';direction:ltr">' + fmt(st.left) + '</div><div class="mut" id="cmphint">' + (st.k === 'work' ? 'ركّز في اللي حددته. الموبايل بعيد.' : 'البريك للراحة بس. قوم اتحرك واشرب مية.') + '</div></div>';
+    }
+    if (m) {
+      h += '<div class="card"><label class="f" style="margin-top:0">هتذاكر إيه النهاردة؟</label><input type="text" id="cmpplan" maxlength="300" placeholder="اكتب المادة والدرس قبل ما تبدأ" value="' + esc(m.plan || '') + '" onchange="A.campPlan(\'' + c._id + '\')">';
+      var chips = ''; for (var k = 1; k <= st.total; k++) { var cur = (st.k === 'work' || st.k === 'rest') && st.n === k; chips += '<button class="chip ' + (m.done && m.done[k] ? 'on' : '') + '" style="' + (cur ? 'border-color:var(--y)' : '') + '" onclick="A.campDone(\'' + c._id + '\',' + k + ')">' + k + '</button>'; }
+      h += '<div class="mut" style="margin:14px 0 6px;font-size:13px">علّم على كل جلسة خلّصتها (' + Object.keys(m.done || {}).length + ' من ' + st.total + ')</div><div class="chips">' + chips + '</div></div>';
+    }
+    h += '<div class="card"><h3>القواعد</h3>' + (c.rules || []).map(function (r, i) { return '<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--k4)"><span style="color:var(--yt);font-weight:700">' + (i + 1) + '</span><span>' + esc(r) + '</span></div>'; }).join('') + (c.note ? '<div class="hint" style="margin-top:12px">' + esc(c.note) + '</div>' : '') + '</div>';
+    if (m) h += '<button class="btn ghost" onclick="A.campLeave(\'' + c._id + '\')">إلغاء الانضمام</button>';
+    return h;
+  };
+  BP.screens.camp.after = function () {
+    clearInterval(tick);
+    tick = setInterval(function () {
+      if (BP.route() !== 'camp') { clearInterval(tick); return; }
+      var c = BP.campCur(); if (!c) { clearInterval(tick); BP.render(); return; }
+      var st = BP.campState(c), el = BP.$('cmpct');
+      if (!el) { clearInterval(tick); return; }
+      var key = st.k + (st.n || '');
+      if (BP._campKey !== undefined && BP._campKey !== key) { BP._campKey = key; try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {} BP.render(); return; }
+      BP._campKey = key; el.textContent = fmt(st.left);
+    }, 500);
+  };
 })(window.BP);
 </script>
 

@@ -2957,7 +2957,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   function mm(sec) { sec = Math.max(0, Math.round(sec)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return h ? h + ' س ' + m + ' د' : m + ' د'; }
   function clock(sec) { sec = Math.max(0, Math.round(sec)); return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); }
   function nameOf(uid) { var r = (BP.C.scores || []).find(function (x) { return x.id === uid; }); return r && r.data && r.data.stdPub ? (r.data.name || 'طالب') : null; }
-  var ptsBoard = null;
+  var ptsBoard = null, room = null;
   function ptsRows(list, me) {
     if (!list || !list.length) return '<div class="mut" style="font-size:13px">لسه محدش كسب نقاط مذاكرة.</div>';
     return list.map(function (r, i) { var nm = nameOf(r.uid), isMe = r.uid === me; return '<div class="blk" style="align-items:center;' + (isMe ? 'border-inline-start-color:var(--y);background:var(--hl)' : '') + '"><b class="kufi" style="min-width:26px;color:var(--yt)">' + (i + 1) + '</b><div style="flex:1"><b>' + esc(isMe ? 'أنت' : (nm || 'طالب')) + '</b></div><b class="kufi" style="color:var(--yt)">' + r.pts + ' نقطة</b></div>'; }).join('');
@@ -2966,29 +2966,38 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     if (busy || !BP.user) return; busy = true;
     try { board = await BP.db.rpc('study_board'); lastFetch = Date.now(); } catch (e) { console.error(e); }
     try { ptsBoard = await BP.db.rpc('study_pts_board'); } catch (e) { console.error(e); }
+    try { room = await BP.db.rpc('study_room'); } catch (e) { console.error(e); }
     busy = false; if (BP.route() === 'study') BP.rerender(); else paint();
   }
   async function ping() {
-    if (!run || run.phase !== 'work') return;
-    if (document.visibilityState !== 'visible') return;
+    if (!run) return;
+    if (Date.now() >= run.end) { finish(); return; }
     try { await BP.db.rpc('study_ping', run.lec > 0 ? { s: run.subj, l: run.lec } : { s: run.subj }); } catch (e) { console.error(e); }
   }
+  function lsk() { return 'bp:strun:' + (BP.user ? BP.user.uid : ''); }
   function paint() {
-    var t = document.getElementById('stTimer'); if (!t || !run) return;
-    var now = Date.now(), el = (now - run.t0) / 1000;
-    if (run.focus) {
-      var left = run.end - now; if (left <= 0) { phaseNext(); return; }
-      t.textContent = clock(left / 1000); var p = document.getElementById('stPhase'); if (p) p.textContent = run.phase === 'work' ? 'تركيز ' + run.cycle : 'راحة 5 دقايق';
-    } else t.textContent = clock(el);
-    var w = document.getElementById('stWarn'); if (w) w.textContent = document.visibilityState === 'visible' ? '' : 'افتح الصفحة عشان الوقت يتحسب.';
+    var now = Date.now(), t = document.getElementById('stTimer'), chip = document.getElementById('stChip');
+    if (run && now >= run.end) { finish(); return; }
+    var left = run ? Math.max(0, run.end - now) / 1000 : 0;
+    if (t && run) t.textContent = clock(left);
+    if (run && BP.route() !== 'study') {
+      if (!chip) { chip = document.createElement('div'); chip.id = 'stChip'; chip.onclick = function () { BP.go('study'); }; chip.style.cssText = 'position:fixed;inset-inline-start:12px;bottom:74px;z-index:50;background:#15171d;border:1px solid #E8B84B;color:#E8B84B;border-radius:22px;padding:8px 14px;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.5)'; document.body.appendChild(chip); }
+      chip.textContent = 'غرفة المذاكرة ' + clock(left);
+    } else if (chip) chip.remove();
   }
-  function phaseNext() {
-    if (!run) return; var now = Date.now();
-    if (run.phase === 'work') { pend = { subj: run.subj, lec: run.lec, min: 25 }; rate = 0; run.phase = 'rest'; run.end = now + 5 * 60000; BP.db.rpc('study_stop').catch(function () {}); }
-    else { run.phase = 'work'; run.cycle++; run.end = now + 25 * 60000; ping(); }
+  function finish() {
+    if (!run) return; var secs = Math.round((Math.min(Date.now(), run.end) - run.t0) / 1000);
+    pend = { subj: run.subj, lec: run.lec, min: Math.max(1, Math.round(secs / 60)) }; rate = 0; endRun(); msg = 'الجلسة خلصت: ' + mm(secs);
     try { if (navigator.vibrate) navigator.vibrate(200); } catch (e) {}
-    BP.rerender();
+    setTimeout(load, 800); BP.rerender();
   }
+  function endRun() { run = null; clearInterval(tick); clearInterval(pollT); clearInterval(pingT); try { localStorage.removeItem(lsk()); } catch (e) {} var c = document.getElementById('stChip'); if (c) c.remove(); BP.db.rpc('study_stop').catch(function () {}); }
+  function begin() { clearInterval(tick); clearInterval(pollT); clearInterval(pingT); tick = setInterval(function () { if (run) paint(); }, 1000); pollT = setInterval(function () { if (BP.route() === 'study' && Date.now() - lastFetch > 25000) load(); }, 30000); pingT = setInterval(ping, 45000); ping(); setTimeout(load, 1500); }
+  function resume() {
+    if (run || !BP.user) return;
+    try { var r = JSON.parse(localStorage.getItem(lsk()) || 'null'); if (r && r.end > Date.now() && r.t0 < Date.now()) { run = r; begin(); paint(); } else if (r) { localStorage.removeItem(lsk()); } } catch (e) {}
+  }
+  [2500, 6000, 12000].forEach(function (d) { setTimeout(resume, d); });
   A.stSubj = function (n) { var s = st(); s.subj = n; s.lec = nextLec(n) || 0; BP.save(); BP.rerender(); };
   A.stLec = function (v) { st().lec = Math.max(0, Math.min(999, parseInt(String(v).replace(/[^0-9]/g, ''), 10) || 0)); BP.save(); };
   var pend = null, rate = 0;
@@ -3000,22 +3009,21 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     pend = null; rate = 0; BP.save(); BP.rerender();
   };
   A.stAnsSkip = function () { pend = null; rate = 0; BP.rerender(); };
-  A.stFocus = function () { st().focus = !st().focus; BP.save(); BP.rerender(); };
   A.stPub = function () { st().pub = !st().pub; BP.save(); BP.rerender(); };
-  A.stStart = function () {
-    var s = st(); run = { t0: Date.now(), lec: s.lec > 0 ? s.lec : 0, subj: s.subj || 'عام', focus: !!s.focus, phase: 'work', cycle: 1, end: Date.now() + 25 * 60000 };
-    ping(); clearInterval(tick); clearInterval(pollT);
-    tick = setInterval(function () { if (!run) return; paint(); }, 1000);
-    pollT = setInterval(function () { if (Date.now() - lastFetch > 25000) load(); }, 30000);
-    pingT = setInterval(function () { ping(); }, 60000);
-    setTimeout(load, 1500); BP.rerender();
-  };
+  A.stDur = function (v) { var s = st(); s.dur = Math.max(5, Math.min(300, parseInt(String(v).replace(/[^0-9]/g, ''), 10) || 45)); BP.save(); };
+  A.stDurPick = function (v) { A.stDur(v); BP.rerender(); };
   var pingT = null;
-  A.stStop = function () {
-    var secs = run ? Math.round((Date.now() - run.t0) / 1000) : 0; run = null; clearInterval(tick); clearInterval(pollT); clearInterval(pingT);
-    BP.db.rpc('study_stop').catch(function () {}); msg = 'خلصت الجلسة: ' + mm(secs); setTimeout(load, 800); BP.rerender();
+  A.stStart = function () {
+    var s = st(), dur = s.dur || 45, now = Date.now();
+    run = { t0: now, end: now + dur * 60000, dur: dur, lec: s.lec > 0 ? s.lec : 0, subj: s.subj || 'عام' };
+    try { localStorage.setItem(lsk(), JSON.stringify(run)); } catch (e) {}
+    msg = ''; begin(); BP.rerender();
   };
-  window.addEventListener('beforeunload', function () { if (run) { try { BP.db.rpc('study_stop'); } catch (e) {} } });
+  A.stStop = function () {
+    if (!run) return; var secs = Math.round((Date.now() - run.t0) / 1000), r = run;
+    if (secs >= 300) { pend = { subj: r.subj, lec: r.lec, min: Math.max(1, Math.round(secs / 60)) }; rate = 0; }
+    endRun(); msg = 'خلصت الجلسة: ' + mm(secs); setTimeout(load, 800); BP.rerender();
+  };
   function boardRows(list, me) {
     if (!list || !list.length) return '<div class="mut" style="font-size:13px">لسه محدش ذاكر.</div>';
     return list.map(function (r, i) {
@@ -3025,20 +3033,21 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   }
   BP.screens.study = function () {
     var s = st(), me = BP.user.uid, b = board, m = (b && b.me) || { today: 0, week: 0, ptsToday: 0, pts: 0, streak: 0 };
-    var live = (b && b.live) || [], names = live.map(function (x) { return nameOf(x.uid); }).filter(Boolean);
-    var h = '<h2 class="title">غرفة المذاكرة</h2><p class="mut">اضغط ابدأ وذاكر. الوقت بيتحسب على السيرفر وإنت فاتح الصفحة بس، ونقطة كل 10 دقايق (حد أقصى ' + MAXP + ' نقطة في اليوم).</p>';
-    h += '<div class="card"><div class="row" style="text-align:center">' + BP.stat(live.length, 'بيذاكروا دلوقتي', 'var(--yt)') + BP.stat(mm(m.today), 'مذاكرة النهاردة') + BP.stat(m.ptsToday + '/' + MAXP, 'نقاط النهاردة') + '</div>' + (names.length ? '<div class="mut" style="font-size:13px;margin-top:8px;text-align:center">منهم: ' + names.slice(0, 8).map(esc).join('، ') + '</div>' : '') + '</div>';
+    var live = (room && room.live) || (b && b.live) || [], names = [];
+    var h = '<h2 class="title">غرفة المذاكرة</h2><p class="mut">الغرفة مفتوحة 24 ساعة. اختار مدة مذاكرتك وابدأ، والتايمر بيفضل شغال وإنت بتتنقل في المنصة أو بتسمع المحاضرة في تاب تاني. الوقت بيتحسب طول ما المنصة مفتوحة في المتصفح، ويقف لو قفلتها أو قفلت الموبايل. نقطة كل 10 دقايق (حد أقصى ' + MAXP + ' نقطة في اليوم).</p>';
+    h += '<div class="card"><div class="row" style="text-align:center">' + BP.stat(live.length, 'بيذاكروا دلوقتي', 'var(--yt)') + BP.stat(mm(m.today), 'مذاكرة النهاردة') + BP.stat(m.ptsToday + '/' + MAXP, 'نقاط النهاردة') + '</div>' + '</div>';
+    h += '<div class="card"><h3>في الغرفة دلوقتي</h3>' + (live.length ? live.map(function (x) { var mine = x.uid === me, nm = mine ? 'أنت' : (nameOf(x.uid) || 'طالب'); return '<div class="blk" style="align-items:center"><span style="width:9px;height:9px;border-radius:50%;background:var(--grn);display:inline-block;margin-inline-end:8px"></span><div style="flex:1"><b>' + esc(nm) + '</b><div class="mut" style="font-size:12px">' + esc(x.subj || 'عام') + (x.lec ? ' - محاضرة ' + x.lec : '') + '</div></div><span class="mut">النهاردة ' + mm(x.today || 0) + '</span></div>'; }).join('') : '<div class="mut" style="font-size:13px">مفيش حد بيذاكر دلوقتي. ابدأ إنت.</div>') + '<div class="mut" style="font-size:12px;margin-top:6px">الأسماء بتظهر لمن اختار يظهر اسمه، والباقي طالب.</div></div>';
     if (pend) {
       h += '<div class="card" style="border-color:var(--y)"><b>سؤال مراجعة بعد جلسة التركيز</b><div class="mut" style="margin:6px 0 8px">' + esc(pend.subj) + (pend.lec ? ' - محاضرة ' + pend.lec : '') + '</div><div>إيه أهم حاجة فهمتها في الجلسة دي؟</div><textarea id="stNote" rows="3" placeholder="اكتبها بكلامك (اختياري)" style="margin-top:8px"></textarea><div class="mut" style="margin:10px 0 6px;font-size:13px">فهمت قد إيه؟ من 1 لـ5</div><div class="chips">' + [1, 2, 3, 4, 5].map(function (i) { return '<button class="chip ' + (rate === i ? 'on' : '') + '" onclick="A.stRate(' + i + ')">' + i + '</button>'; }).join('') + '</div><div style="display:flex;gap:8px;margin-top:12px"><button class="btn" onclick="A.stAnsSave()">احفظ</button><button class="btn ghost" onclick="A.stAnsSkip()">تخطي</button></div><div class="mut" style="font-size:12px;margin-top:8px">ده تقييم ذاتي ليك إنت بس، ومش بيدخل في النقاط.</div></div>';
     }
     if (run) {
-      h += '<div class="card" style="text-align:center"><div class="mut" style="font-size:13px">' + esc(run.subj) + (run.lec ? ' - محاضرة ' + run.lec : '') + (run.focus ? ' - وضع التركيز' : '') + '</div><div id="stPhase" class="mut" style="font-size:13px"></div><div id="stTimer" class="kufi" style="font-size:44px;color:var(--yt);line-height:1.3">00:00</div><div id="stWarn" style="font-size:12px;color:var(--red);min-height:16px"></div><button class="btn" onclick="A.stStop()">إنهاء الجلسة</button></div>';
+      h += '<div class="card" style="text-align:center"><div class="mut" style="font-size:13px">' + esc(run.subj) + (run.lec ? ' - محاضرة ' + run.lec : '') + '</div><div class="mut" style="font-size:13px">متبقي من ' + run.dur + ' دقيقة</div><div id="stTimer" class="kufi" style="font-size:44px;color:var(--yt);line-height:1.3">00:00</div><div style="min-height:10px"></div><button class="btn" onclick="A.stStop()">إنهاء الجلسة</button></div>';
       setTimeout(paint, 30);
     } else {
       if (msg) h += '<div class="hint" style="margin-bottom:10px">' + esc(msg) + '</div>';
       var subs = ['عام'].concat(BP.subjectNames()), cur = s.subj || 'عام';
       h += '<div class="card"><b>بتذاكر إيه؟</b><div class="chips" style="margin-top:8px">' + subs.map(function (n) { return '<button class="chip ' + (n === cur ? 'on' : '') + '" onclick="A.stSubj(\'' + n.replace(/'/g, '') + '\')">' + esc(n) + '</button>'; }).join('') + '</div>' +
-        '<div style="display:flex;align-items:center;gap:8px;margin-top:12px"><span class="mut" style="font-size:13px">المحاضرة رقم</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.lec > 0 ? s.lec : (nextLec(cur) || '')) + '" placeholder="اختياري" oninput="A.stLec(this.value)" style="width:90px;text-align:center"></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px"><div><b>وضع التركيز</b><div class="mut" style="font-size:12px">25 دقيقة مذاكرة و5 راحة. الراحة مش بتتحسب.</div></div><button class="chip ' + (s.focus ? 'on' : '') + '" onclick="A.stFocus()">' + (s.focus ? 'شغّال' : 'مقفول') + '</button></div>' +
+        '<div style="display:flex;align-items:center;gap:8px;margin-top:12px"><span class="mut" style="font-size:13px">المحاضرة رقم</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.lec > 0 ? s.lec : (nextLec(cur) || '')) + '" placeholder="اختياري" oninput="A.stLec(this.value)" style="width:90px;text-align:center"></div><div style="margin-top:14px"><b>مدة المذاكرة</b><div class="chips" style="margin-top:8px">' + [30, 45, 60, 90, 120].map(function (d) { return '<button class="chip ' + ((s.dur || 45) === d ? 'on' : '') + '" onclick="A.stDurPick(' + d + ')">' + d + ' د</button>'; }).join('') + '</div><div style="display:flex;align-items:center;gap:8px;margin-top:10px"><span class="mut" style="font-size:13px">أو اكتب بالدقايق</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.dur || 45) + '" oninput="A.stDur(this.value)" style="width:90px;text-align:center"></div></div>' +
         '<button class="btn" style="margin-top:12px;width:100%" onclick="A.stStart()">ابدأ المذاكرة</button></div>';
     }
     var lg = (s.log && s.log[BP.dayNo()]) || [];
@@ -3049,8 +3058,10 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
       var ln = lead.uid === me ? 'أنت' : (nameOf(lead.uid) || 'طالب مجتهد');
       h += '<div class="card" style="border-color:var(--y)"><b>لقب الأسبوع: الأكثر مذاكرة</b><div style="margin-top:6px">' + esc(ln) + ' - ' + mm(lead.sec) + '. ' + (lead.uid === me ? 'ما شاء الله، كمّل.' : 'ما شاء الله، ربنا يوفقه ويوفق كل اللي بيذاكر.') + '</div></div>';
     }
-    h += '<div class="card"><h3>الأكثر مذاكرة الأسبوع ده</h3>' + boardRows(b && b.week, me) + '</div>';
-    h += '<div class="card"><h3>الأكثر مذاكرة النهاردة</h3>' + boardRows(b && b.today, me) + '</div>';
+    var R = room || {};
+    h += '<div class="card"><h3>ترتيب النهاردة</h3><div class="mut" style="font-size:12px;margin-bottom:8px">بيتصفر كل يوم.</div>' + boardRows(R.today || (b && b.today), me) + '</div>';
+    h += '<div class="card"><h3>ترتيب الأسبوع</h3><div class="mut" style="font-size:12px;margin-bottom:8px">تراكمي من السبت، وبيتصفر أول كل أسبوع.</div>' + boardRows(R.week || (b && b.week), me) + '</div>';
+    h += '<div class="card"><h3>الترتيب التراكمي من البداية</h3><div class="mut" style="font-size:12px;margin-bottom:8px">إجمالي وقت المذاكرة من أول ما الغرفة اتفتحت.</div>' + boardRows(R.total, me) + '</div>';
     h += '<div class="card"><h3>ترتيب نقاط وقت المذاكرة</h3><div class="mut" style="font-size:12px;margin-bottom:8px">ترتيب مستقل لنقاط غرفة المذاكرة بس (نقطة لكل 10 دقايق مذاكرة، بحد أقصى 12 نقطة في اليوم). مالوش علاقة بالمتصدرين العام.</div>' + ptsRows(ptsBoard, me) + '</div>';
     h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>اظهر اسمي في غرفة المذاكرة</b><div class="mut" style="font-size:12px">لو قفلته بتظهر في الترتيب كـ"طالب". ممكن تغيره في أي وقت.</div></div><button class="chip ' + (s.pub ? 'on' : '') + '" onclick="A.stPub()">' + (s.pub ? 'شغّال' : 'مقفول') + '</button></div></div>';
     if (Date.now() - lastFetch > 8000) setTimeout(function () { BP.refresh(['scores']).catch(function () {}); load(); }, 60);

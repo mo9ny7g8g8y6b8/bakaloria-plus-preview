@@ -2900,7 +2900,9 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   };
   /* setup screen */
   function dayChips(n, key, sel) { return '<div class="chips" style="margin-top:6px">' + BP.DAYS.map(function (d, i) { return '<button class="chip ' + (sel.indexOf(i) >= 0 ? 'on' : '') + '" onclick="A.sdTog(\'' + n + '\',\'' + key + '\',' + i + ')">' + d + '</button>'; }).join('') + '</div>'; }
-  function getDraft() { if (!draft) { draft = {}; names().forEach(function (n) { var s = cfg(n); draft[n] = { open: !!s.open, upTo: s.upTo > 0 ? s.upTo : 0, rel: s.rel > 0 ? s.rel : 0, done: s.done != null ? s.done : (s.open && s.upTo > 0 && s.rel > 0 ? s.upTo - 1 : 0), lec: s.lec.slice(), hw: s.hw.slice() }; }); } return draft; }
+  var sdStep = 0;
+  A.sdGo = function (d) { var n = names().length; sdStep = Math.max(0, Math.min(n - 1, sdStep + d)); BP.rerender(); window.scrollTo(0, 0); };
+  function getDraft() { if (!draft) { sdStep = 0; draft = {}; names().forEach(function (n) { var s = cfg(n); draft[n] = { open: !!s.open, upTo: s.upTo > 0 ? s.upTo : 0, rel: s.rel > 0 ? s.rel : 0, done: s.done != null ? s.done : (s.open && s.upTo > 0 && s.rel > 0 ? s.upTo - 1 : 0), lec: s.lec.slice(), hw: s.hw.slice() }; }); } return draft; }
   A.sdTog = function (n, key, i) { var s = getDraft()[n], a = s[key], k = a.indexOf(i); if (k >= 0) a.splice(k, 1); else a.push(i); BP.rerender(); };
   A.sdOpen = function (n) { var s = getDraft()[n]; s.open = !s.open; BP.rerender(); };
   function num(v) { var x = parseInt(String(v).replace(/[^0-9]/g, ''), 10); return x > 0 ? Math.min(x, 999) : 0; }
@@ -2919,13 +2921,16 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   A.sdLater = function () { sc().seen = 1; draft = null; BP.save(); BP.go('home'); BP.rerender(); };
   BP.screens.schedsetup = function () {
     var c = sc(), d = getDraft(), h = '<h2 class="title">مواعيد المحاضرات والواجبات</h2><p class="mut">لكل مادة اختار أيام نزول المحاضرة الجديدة وأيام تسليم الواجب. لو محاضرات المادة مفتوحة اختار "مفتوحة" (وتقدر تحدد لحد أنهي محاضرة)، وأيام نزول الجديد تفضل شغالة. تقدر تعدّلها بعدين من المزيد.</p>';
-    h += names().map(function (n) {
+    var nm = names(); if (sdStep >= nm.length) sdStep = 0;
+    h += '<div class="mut" style="margin:4px 0 8px">المادة ' + (sdStep + 1) + ' من ' + nm.length + '</div>' + BP.bar(Math.round((sdStep + 1) / nm.length * 100), 6);
+    h += nm.filter(function (n, i) { return i === sdStep; }).map(function (n) {
       var s = d[n];
       return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>' + esc(n) + (((BP.S.subjects || []).find(function (x) { return x.n === n; }) || {}).teacher ? ' <span class="mut" style="font-size:12px;font-weight:400">(' + esc(BP.S.subjects.find(function (x) { return x.n === n; }).teacher) + ')</span>' : '') + '</b><button class="chip ' + (s.open ? 'on' : '') + '" onclick="A.sdOpen(\'' + n + '\')">المحاضرات مفتوحة</button></div>' +
         '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span class="mut" style="font-size:12px">نزل كام محاضرة لحد دلوقتي</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.rel > 0 ? s.rel : '') + '" placeholder="مش عارف" oninput="A.sdRel(\'' + n + '\',this.value)" style="width:80px;text-align:center"></div><div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span class="mut" style="font-size:12px">خلصت كام محاضرة</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.done > 0 ? s.done : '') + '" placeholder="0" oninput="A.sdDone(\'' + n + '\',this.value)" style="width:80px;text-align:center"></div>' + (s.open ? '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span class="mut" style="font-size:12px">مفتوحة لحد المحاضرة رقم</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.upTo > 0 ? s.upTo : '') + '" placeholder="كلها" oninput="A.sdUp(\'' + n + '\',this.value)" style="width:80px;text-align:center"></div><div class="mut" style="font-size:12px;margin-top:4px">سيبها فاضية لو كل المحاضرات مفتوحة. اللي نزل بعد الرقم بيتعامل كجديد.</div>' : '') + '<div id="sdw' + names().indexOf(n) + '" style="font-size:12px;margin-top:4px;color:var(--yt)">' + warnTxt(s) + '</div>' + '<div class="mut" style="font-size:12px;margin-top:8px">المحاضرة الجديدة بتنزل يوم</div>' + dayChips(n, 'lec', s.lec) +
         '<div class="mut" style="font-size:12px;margin-top:8px">الواجب بيتسلم يوم</div>' + dayChips(n, 'hw', s.hw) + '</div>';
     }).join('');
-    return h + '<div style="display:flex;gap:8px;margin-top:6px"><button class="btn" onclick="A.sdSave()">حفظ</button><button class="btn ghost" onclick="A.sdLater()">' + (c.on ? 'رجوع' : 'بعدين') + '</button></div>';
+    var last = sdStep >= nm.length - 1;
+    return h + '<div style="display:flex;gap:8px;margin-top:6px">' + (sdStep > 0 ? '<button class="btn ghost" onclick="A.sdGo(-1)">السابق</button>' : '') + (last ? '<button class="btn" style="flex:1" onclick="A.sdSave()">حفظ</button>' : '<button class="btn" style="flex:1" onclick="A.sdGo(1)">التالي</button>') + '</div><div style="display:flex;gap:8px;margin-top:8px">' + (!last ? '<button class="btn sm ghost" onclick="A.sdSave()">حفظ وإنهاء</button>' : '') + '<button class="btn sm ghost" onclick="A.sdLater()">' + (c.on ? 'رجوع' : 'بعدين') + '</button></div><div class="mut" style="font-size:12px;margin-top:8px">كل ده اختياري. المواد اللي تعدّيها بتتحفظ فاضية.</div>';
   };
   /* first time after sign-up: show the setup once; later a bar on home reminds until it is done */
   var origR = BP.render; BP.render = function () {

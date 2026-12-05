@@ -2957,9 +2957,15 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   function mm(sec) { sec = Math.max(0, Math.round(sec)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return h ? h + ' س ' + m + ' د' : m + ' د'; }
   function clock(sec) { sec = Math.max(0, Math.round(sec)); return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); }
   function nameOf(uid) { var r = (BP.C.scores || []).find(function (x) { return x.id === uid; }); return r && r.data && r.data.stdPub ? (r.data.name || 'طالب') : null; }
+  var ptsBoard = null;
+  function ptsRows(list, me) {
+    if (!list || !list.length) return '<div class="mut" style="font-size:13px">لسه محدش كسب نقاط مذاكرة.</div>';
+    return list.map(function (r, i) { var nm = nameOf(r.uid), isMe = r.uid === me; return '<div class="blk" style="align-items:center;' + (isMe ? 'border-inline-start-color:var(--y);background:var(--hl)' : '') + '"><b class="kufi" style="min-width:26px;color:var(--yt)">' + (i + 1) + '</b><div style="flex:1"><b>' + esc(isMe ? 'أنت' : (nm || 'طالب')) + '</b></div><b class="kufi" style="color:var(--yt)">' + r.pts + ' نقطة</b></div>'; }).join('');
+  }
   async function load() {
     if (busy || !BP.user) return; busy = true;
     try { board = await BP.db.rpc('study_board'); lastFetch = Date.now(); } catch (e) { console.error(e); }
+    try { ptsBoard = await BP.db.rpc('study_pts_board'); } catch (e) { console.error(e); }
     busy = false; if (BP.route() === 'study') BP.rerender(); else paint();
   }
   async function ping() {
@@ -3045,6 +3051,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     }
     h += '<div class="card"><h3>الأكثر مذاكرة الأسبوع ده</h3>' + boardRows(b && b.week, me) + '</div>';
     h += '<div class="card"><h3>الأكثر مذاكرة النهاردة</h3>' + boardRows(b && b.today, me) + '</div>';
+    h += '<div class="card"><h3>ترتيب نقاط وقت المذاكرة</h3><div class="mut" style="font-size:12px;margin-bottom:8px">ترتيب مستقل لنقاط غرفة المذاكرة بس (نقطة لكل 10 دقايق مذاكرة، بحد أقصى 12 نقطة في اليوم). مالوش علاقة بالمتصدرين العام.</div>' + ptsRows(ptsBoard, me) + '</div>';
     h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>اظهر اسمي في غرفة المذاكرة</b><div class="mut" style="font-size:12px">لو قفلته بتظهر في الترتيب كـ"طالب". ممكن تغيره في أي وقت.</div></div><button class="chip ' + (s.pub ? 'on' : '') + '" onclick="A.stPub()">' + (s.pub ? 'شغّال' : 'مقفول') + '</button></div></div>';
     if (Date.now() - lastFetch > 8000) setTimeout(function () { BP.refresh(['scores']).catch(function () {}); load(); }, 60);
     return h;

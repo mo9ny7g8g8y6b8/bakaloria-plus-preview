@@ -3098,6 +3098,35 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   var oldMore = BP.screens.more; BP.screens.more = function () { var h = oldMore(); return h.replace('<h2 class="title">المزيد</h2>', '<h2 class="title">المزيد</h2><button class="opt" onclick="BP.go(\'mistakes\')"><b>دفتر الأخطاء</b></button>'); };
 })(window.BP);
 </script>
+<script>
+/* "فرق المذاكرة": teams of 3-5 students, weekly competition on average study time per member. Joining a team shows your name to your teammates only; the public ranking shows team names and times only */
+(function (BP) {
+  var A = window.A, esc = BP.esc, board = null, busy = false, msg = '';
+  function fmt(s) { var m = Math.round((s || 0) / 60); return m >= 60 ? Math.floor(m / 60) + ' س ' + (m % 60) + ' د' : m + ' د'; }
+  async function load() { try { board = await BP.db.rpc('team_board'); } catch (e) { console.error(e); board = { err: true }; } BP.rerender(); }
+  var ERR = { name: 'اكتب اسم للفريق (حرفين على الأقل).', in: 'إنت أصلاً في فريق.', nocode: 'الكود مش صح.', full: 'الفريق ده اكتمل (5 أعضاء).', denied: 'مش متاح.' };
+  async function call(fn, args) { if (busy) return; busy = true; msg = ''; try { var r = await BP.db.rpc(fn, args); if (r && r.ok === false) msg = ERR[r.e] || 'حصل خطأ.'; } catch (e) { msg = 'حصل خطأ، جرّب تاني.'; } busy = false; await load(); }
+  A.tmMake = function () { var v = (BP.$('tmn') || {}).value || ''; call('team_make', { nm: v, myname: BP.S.name || '' }); };
+  A.tmJoin = function () { var v = (BP.$('tmc') || {}).value || ''; call('team_join', { code: v, myname: BP.S.name || '' }); };
+  A.tmLeave = function () { if (confirm('تخرج من الفريق؟')) call('team_leave', {}); };
+  BP.screens.teams = function () {
+    if (!board) { load(); return '<h2 class="title">فرق المذاكرة</h2><div class="card mut">بيحمّل...</div>'; }
+    if (board.err) return '<h2 class="title">فرق المذاكرة</h2><div class="card mut">حصل خطأ في التحميل.</div><button class="btn sm" onclick="BP.rerender()">تحديث</button>';
+    var m = board.mine, h = '<h2 class="title">فرق المذاكرة</h2><p class="mut">فريق من 3 إلى 5 طلبة. كل أسبوع الفرق بتتنافس على متوسط وقت المذاكرة للفرد (من غرفة المذاكرة). الأسبوع بيبدأ السبت. اسمك بيظهر لأعضاء فريقك بس، والترتيب العام بيعرض اسم الفريق والوقت من غير أسماء.</p>';
+    if (msg) h += '<div class="hint" style="margin-bottom:10px">' + esc(msg) + '</div>';
+    if (m) {
+      h += '<div class="card"><h3>' + esc(m.name) + '</h3><div class="mut" style="margin-bottom:8px">كود الدعوة: <b style="letter-spacing:2px;color:var(--yt)">' + esc(m.code) + '</b> (ابعته لزمايلك)</div>' + m.members.map(function (x) { return '<div class="blk"><b style="flex:1">' + esc(x.n) + (x.me ? ' (إنت)' : '') + '</b><span class="mut">' + fmt(x.sec) + '</span></div>'; }).join('') + (m.members.length < 3 ? '<div class="mut" style="margin-top:8px;font-size:13px">محتاجين ' + (3 - m.members.length) + ' عضو كمان عشان الفريق يدخل المسابقة.</div>' : '') + '<button class="btn sm ghost" style="margin-top:10px" onclick="A.tmLeave()">اخرج من الفريق</button></div>';
+    } else {
+      h += '<div class="card"><h3>اعمل فريق</h3><input id="tmn" class="inp" maxlength="30" placeholder="اسم الفريق"><button class="btn sm" style="margin-top:8px" onclick="A.tmMake()">إنشاء</button></div><div class="card"><h3>ادخل فريق بكود</h3><input id="tmc" class="inp" maxlength="5" placeholder="كود الدعوة" style="text-transform:uppercase"><button class="btn sm" style="margin-top:8px" onclick="A.tmJoin()">دخول</button></div>';
+    }
+    var tops = (board.tops || []).filter(function (t) { return t.n >= 3; });
+    h += '<div class="card"><h3>ترتيب الفرق الأسبوع ده</h3>' + (tops.length ? tops.map(function (t, i) { return '<div class="blk"><b style="width:26px">' + (i + 1) + '</b><div style="flex:1"><b>' + esc(t.name) + (m && m.code === t.code ? ' (فريقك)' : '') + '</b><div class="mut" style="font-size:12px">' + t.n + ' أعضاء، الإجمالي ' + fmt(t.sec) + '</div></div><span class="mut">' + fmt(t.avg) + ' للفرد</span></div>'; }).join('') : '<div class="mut">لسه مفيش فريق مكتمل (3 أعضاء على الأقل).</div>') + '</div><button class="btn sm ghost" onclick="BP.screens.teams.reload()">تحديث</button>';
+    return h;
+  };
+  BP.screens.teams.reload = function () { board = null; BP.rerender(); };
+  var oldMore = BP.screens.more; BP.screens.more = function () { var h = oldMore(); return h.replace('<h2 class="title">المزيد</h2>', '<h2 class="title">المزيد</h2><button class="opt" onclick="BP.screens.teams.reload();BP.go(\'teams\')"><b>فرق المذاكرة</b></button>'); };
+})(window.BP);
+</script>
 </body>
 
 </html>

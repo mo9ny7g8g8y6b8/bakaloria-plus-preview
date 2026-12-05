@@ -3161,6 +3161,31 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   var oldMore = BP.screens.more; BP.screens.more = function () { var h = oldMore(); return h.replace('<h2 class="title">المزيد</h2>', '<h2 class="title">المزيد</h2><button class="opt" onclick="BP.screens.teams.reload();BP.go(\'teams\')"><b>فرق المذاكرة</b></button>'); };
 })(window.BP);
 </script>
+<script>
+/* replaces the browser's alert/confirm/prompt popups with small inline messages next to the control the student just used */
+(function () {
+  var lastEl = null, timer = null, pend = null;
+  function track(e) { var t = e.target && e.target.closest ? e.target.closest('button,input,select,textarea,.opt,.chip,[onclick]') : null; if (t) lastEl = t; }
+  document.addEventListener('pointerdown', track, true); document.addEventListener('focusin', track, true); document.addEventListener('keydown', function (e) { track(e); }, true);
+  function clear() { var o = document.getElementById('bpMsg'); if (o) o.remove(); clearTimeout(timer); }
+  function show(msg, ok) {
+    clear(); var d = document.createElement('div'); d.id = 'bpMsg'; d.setAttribute('role', 'alert');
+    d.style.cssText = 'margin:8px 0;padding:10px 12px;border-radius:10px;font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word;background:#1b1d24;border:1px solid ' + (ok ? '#3aa86b' : '#E8B84B') + ';color:#f2efe6';
+    d.textContent = String(msg == null ? '' : msg);
+    var el = lastEl && document.body.contains(lastEl) ? lastEl : null;
+    if (el) { var host = el.closest('.card,.blk,.opt,.day,div') || el.parentNode; var anchor = el; if (el.tagName === 'BUTTON' || el.classList.contains('chip')) { anchor = el.parentNode && el.parentNode !== document.body ? el.parentNode : el; } anchor.parentNode.insertBefore(d, anchor.nextSibling); try { d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
+    else { d.style.cssText += ';position:fixed;left:12px;right:12px;bottom:84px;z-index:9999;max-width:420px;margin-inline:auto'; document.body.appendChild(d); }
+    timer = setTimeout(clear, 7000);
+  }
+  window.alert = function (m) { var s = String(m == null ? '' : m); show(s, /^(اتنسخ|اتفعّلت|اتحفظ|اتنشر|اتضاف)/.test(s)); };
+  window.confirm = function (m) {
+    var now = Date.now();
+    if (pend && pend.m === m && now - pend.t < 7000) { pend = null; clear(); return true; }
+    pend = { m: m, t: now }; show(m + '\nاضغط نفس الزرار تاني للتأكيد.', false); return false;
+  };
+  window.prompt = function (m, v) { show((m || '') + '\n' + (v || ''), false); var d = document.getElementById('bpMsg'); if (d) { d.style.userSelect = 'all'; d.dir = 'auto'; } return null; };
+})();
+</script>
 </body>
 
 </html>

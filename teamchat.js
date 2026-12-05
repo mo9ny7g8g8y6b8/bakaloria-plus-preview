@@ -53,10 +53,11 @@
 
   async function peekBadge() {
     try {
-      var r = await BP.db.rpc('team_chat_peek');
+      var st = seenGet();
+      var r = await BP.db.rpc('team_chat_peek', { after_id: st.id || 0 });
       if (!r || r.ok !== true) { badgeN = 0; return; }
       teamCode = r.c || teamCode;
-      badgeN = unreadOf(teamCode, +r.max || 0);
+      badgeN = (st.c && st.c === r.c) ? (+r.unread || 0) : (+r.n || 0);
       BP.rerender();
     } catch (e) {}
   }

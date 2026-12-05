@@ -808,7 +808,7 @@ window.BP_CONFIG = {
     steps.push({ t: 'مهام النهاردة', d: tk.length ? doneToday + ' من ' + tk.length : 'مفيش مهام نازلة', ok: tk.length ? doneToday >= tk.length : true });
     if (hwOpen.length) steps.push({ t: 'واجبات مستحقة', d: hwOpen.length + ' مستنية', ok: false });
     if (lecNeed) steps.push({ t: 'محاضرات ناقصة الأسبوع', d: lecNeed + ' مادة', ok: false });
-    if (S.religion !== 'christian') steps.push({ t: 'ورد النهاردة', d: (S.wird && S.wird.done) ? 'خلصت' : 'مستنيك', ok: !!(S.wird && S.wird.done) });
+    if (S.religion === 'muslim') steps.push({ t: 'ورد النهاردة', d: (S.wird && S.wird.done) ? 'خلصت' : 'مستنيك', ok: !!(S.wird && S.wird.done) });
     h += '<div class="card"><h3 style="margin-bottom:6px">خطة اليوم</h3>' + steps.map(function (x) {
       return '<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--k4)"><span style="color:' + (x.ok ? 'var(--grn)' : 'var(--mut)') + ';font-size:15px">' + (x.ok ? '&#10003;' : '&#9711;') + '</span><div style="flex:1"><b style="font-size:14px">' + x.t + '</b><div class="mut" style="font-size:12px">' + x.d + '</div></div></div>';
     }).join('') + '</div>';
@@ -2243,8 +2243,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     return '<div class="card"><h3>الورد اليومي</h3><div class="mut" style="margin-bottom:10px">اختار:</div><div style="display:flex;gap:8px"><button class="btn" style="flex:1" onclick="A.relSet(\'muslim\')">مسلم</button><button class="btn ghost" style="flex:1" onclick="A.relSet(\'christian\')">مسيحي</button></div><div class="mut" style="margin-top:10px;font-size:13px">' + NOTE + '</div></div>';
   }
   BP.wirdHome = function () {
-    var S = BP.S; if (S.religion === 'christian') return '';
-    if (!S.religion) return relCard();
+    var S = BP.S; if (S.religion !== 'muslim') return '';
     var w = W();
     return '<div class="blk" style="cursor:pointer" onclick="BP.go(\'wird\')"><div style="flex:1"><b>الورد اليومي</b><span class="n">' + (w.done ? 'خلصت ورد النهاردة' : 'ورد النهاردة مستنيك') + '</span></div><span class="chip">' + (w.done ? 'تم' : 'افتح') + '</span></div>';
   };
@@ -2295,7 +2294,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   var _s = BP.screens.settings;
   BP.screens.settings = function () {
     var h = _s(), r = BP.S.religion;
-    return h + '<div class="card"><h3>الورد اليومي</h3><div class="mut">اختيارك: ' + (r === 'muslim' ? 'مسلم' : r === 'christian' ? 'مسيحي' : 'لسه مختارتش') + '</div><div style="margin-top:8px"><button class="chip" onclick="A.relSet(\'muslim\')">مسلم</button> <button class="chip" onclick="A.relSet(\'christian\')">مسيحي</button></div><div class="mut" style="margin-top:8px;font-size:13px">' + NOTE + '</div></div>';
+    return h + '<div class="card"><h3>الورد اليومي</h3><div class="mut">اختيارك: ' + (r === 'muslim' ? 'مسلم' : r === 'christian' ? 'مسيحي' : 'لسه مختارتش') + '</div><div style="margin-top:8px"><button class="chip" onclick="A.relSet(\'muslim\')">مسلم</button> <button class="chip" onclick="A.relSet(\'christian\')">مسيحي</button> <button class="chip" onclick="A.relChange()">مش عايز أجاوب</button></div><div class="mut" style="margin-top:8px;font-size:13px">' + NOTE + '</div></div>';
   };
 })(window.BP);
 </script>
@@ -2366,7 +2365,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
       if (later.length) h += line(NO, 'أقرب واجب جاي', esc(later[0].title) + ' - ' + BP.dateLabel(later[0].due) + ' (' + esc(later[0].sub) + ')');
     }
     if (lec.length) h += line(NO, 'محاضرات ناقصة الأسبوع ده', lec.map(function (x) { return esc(x.n) + ' ' + x.c + ' من ' + x.need; }).join(' - '));
-    if (BP.S.religion !== 'christian') h += line((BP.S.wird && BP.S.wird.done) ? OK : NO, 'الورد اليومي', (BP.S.wird && BP.S.wird.done) ? 'خلصته النهاردة' : 'لسه مستنيك', (BP.S.wird && BP.S.wird.done) ? 'var(--grn)' : 'var(--mut)');
+    if (BP.S.religion === 'muslim') h += line((BP.S.wird && BP.S.wird.done) ? OK : NO, 'الورد اليومي', (BP.S.wird && BP.S.wird.done) ? 'خلصته النهاردة' : 'لسه مستنيك', (BP.S.wird && BP.S.wird.done) ? 'var(--grn)' : 'var(--mut)');
     if (BP.S.religion === 'muslim' && BP.salahDone) h += line(BP.salahDone() === 5 ? OK : NO, 'الصلوات', BP.salahDone() + ' من 5 النهاردة', BP.salahDone() === 5 ? 'var(--grn)' : 'var(--mut)');
     return h;
   }
@@ -2439,7 +2438,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   function aWird() {
     var h = '';
     if (BP.S.religion === 'christian') return '<div class="mut">إنت مختار مسيحي، فالورد اليومي مش ظاهر في حسابك.</div>';
-    if (!BP.S.religion) return '<div class="mut">لسه مختارتش دينك. اختار من الرئيسية عشان الورد اليومي يفتح لك.</div>' +
+    if (!BP.S.religion) return '<div class="mut">لسه مختارتش دينك. لو عايز الورد اليومي اختار من الإعدادات.</div>' +
       '<div style="margin-top:10px"><button class="btn sm" onclick="BP.go(\'home\')">الرئيسية</button></div>';
     var w = BP.S.wird || {};
     h += line(w.done ? OK : NO, 'الورد اليومي', w.done ? 'خلصته النهاردة' : 'لسه مستنيك - صفحة ' + (w.start || 1) + ' من 604', w.done ? 'var(--grn)' : 'var(--yt)');

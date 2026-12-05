@@ -440,10 +440,13 @@ window.BP_CONFIG = {
       await BP.db.put('profile', BP.user.uid, BP.S, BP.user.uid);
       try { localStorage.setItem('bp:prof:' + BP.user.uid, JSON.stringify(BP.S)); } catch (e) {}
       if (BP.S.identDone) {
-        var sc = { name: BP.S.name, photo: BP.S.photo || null, track: BP.S.track || null, team: BP.S.team || null };
+        var sc = { name: BP.S.name, track: BP.S.track || null, team: BP.S.team || null };
         if (BP.salahPub) Object.assign(sc, BP.salahPub());
         if (BP.studyPub) Object.assign(sc, BP.studyPub());
         sc.cj = Object.keys(BP.S.camps || {}).slice(-6);
+        var ph = BP.S.photo || '', pk = ph.length + ':' + ph.slice(-24);
+        if (BP._phK !== pk) { try { await BP.db.put('photos', BP.user.uid, { p: ph || null }, BP.user.uid); BP._phK = pk; } catch (e) { console.error(e); } }
+        sc.hasPhoto = !!ph;
         await BP.db.put('scores', BP.user.uid, sc, BP.user.uid);
         var list = BP.C.scores || (BP.C.scores = []);
         var i = list.findIndex(function (x) { return x.id === BP.user.uid; }), rec = { id: BP.user.uid, owner: BP.user.uid, data: sc };
@@ -471,16 +474,34 @@ window.BP_CONFIG = {
 
   /* ---- shared data cache ---- */
   var COLS = ['scores', 'forum_posts', 'forum_replies', 'exams', 'daily_tasks', 'announcements', 'lib_nodes', 'summaries', 'words_pool', 'settings', 'exam_subs', 'notifs', 'completions'];
-  var ADMIN_COLS = ['admins', 'admin_codes', 'bans', 'exam_keys'];
+  var ADMIN_COLS = ['admins', 'admin_codes', 'bans', 'exam_keys', 'warns', 'del_req'];
+  BP.loadCol = async function (c) {
+    function rw(r) { return { id: r.id, owner: r.owner, data: r.data, updated: Date.parse(r.updated_at) }; }
+    if (c === 'scores' || c === 'forum_posts') {
+      try { var rr = await BP.db.rpc(c === 'scores' ? 'scores_lite' : 'forum_page', c === 'scores' ? {} : { p_limit: 100 }); if (Array.isArray(rr)) return rr.map(rw); } catch (e) { console.error(e); }
+    }
+    return BP.db.list(c);
+  };
+  BP.fetchPhotos = async function () {
+    try {
+      var P = BP.C.photos = BP.C.photos || {}, lb = BP.C.lb || {};
+      var ids = (BP.C.scores || []).filter(function (r) { return r.data.hasPhoto && !(r.id in P); }).sort(function (a, b) { return ((lb[b.id] || {}).total || 0) - ((lb[a.id] || {}).total || 0); }).slice(0, 40).map(function (r) { return r.id; });
+      if (!ids.length) return;
+      var rows = await BP.db.rpc('photo_get', { ids: ids }); ids.forEach(function (i) { P[i] = null; });
+      (rows || []).forEach(function (r) { P[r.id] = r.photo || null; });
+      if (/^(leaderboard|board|salahboard|study)/.test(BP.route())) BP.rerender();
+    } catch (e) { console.error(e); }
+  };
   BP.loadShared = async function () {
     var db = BP.db, C = BP.C, cols = COLS.concat(BP.isAdmin ? ADMIN_COLS.filter(function (c) { return BP.isOwner || (c !== 'admins' && c !== 'admin_codes'); }) : ['bans']);
-    var res = await Promise.all(cols.map(function (c) { return db.list(c).catch(function () { return []; }); }));
+    var res = await Promise.all(cols.map(function (c) { return BP.loadCol(c).catch(function () { return []; }); }));
     cols.forEach(function (c, i) { C[c] = res[i]; });
     ADMIN_COLS.forEach(function (c) { if (!C[c]) C[c] = []; });
     var uid = BP.user.uid;
     if (!BP.isAdmin) { ['exam_subs', 'notifs', 'completions', 'bans'].forEach(function (c) { C[c] = C[c].filter(function (r) { return r.owner === uid; }); }); }
     BP.derive();
     await BP.refreshLB();
+    BP.fetchPhotos();
   };
   BP.derive = function () {
     var C = BP.C;
@@ -490,9 +511,9 @@ window.BP_CONFIG = {
   };
   BP.refresh = async function (cols) {
     var C = BP.C; cols = cols || ['scores', 'forum_posts', 'forum_replies'];
-    await Promise.all(cols.map(async function (c) { try { C[c] = await BP.db.list(c); } catch (e) {} }));
+    await Promise.all(cols.map(async function (c) { try { C[c] = await BP.loadCol(c); } catch (e) {} }));
     if (!BP.isAdmin) { ['exam_subs', 'notifs', 'completions'].forEach(function (c) { if (C[c]) C[c] = C[c].filter(function (r) { return r.owner === BP.user.uid; }); }); }
-    BP.derive(); await BP.refreshLB();
+    BP.derive(); await BP.refreshLB(); BP.fetchPhotos();
   };
   BP.rows = function (col) { return (BP.C[col] || []).map(function (r) { return Object.assign({}, r.data, { _id: r.id, _owner: r.owner }); }); };
 
@@ -901,7 +922,7 @@ window.BP_CONFIG = {
   var A = window.A, esc = BP.esc, tab = 'week';
   function rows() {
     var lb = BP.C.lb || {};
-    return (BP.C.scores || []).map(function (r) { var p = lb[r.id]; return p ? { uid: r.id, name: r.data.name, photo: r.data.photo, track: r.data.track, team: r.data.team, week: p.week, total: p.total } : null; })
+    return (BP.C.scores || []).map(function (r) { var p = lb[r.id]; return p ? { uid: r.id, name: r.data.name, photo: (BP.C.photos || {})[r.id] || null, track: r.data.track, team: r.data.team, week: p.week, total: p.total } : null; })
       .filter(Boolean).sort(function (a, b) { return b[tab] - a[tab] || b.total - a.total || String(a.name).localeCompare(b.name); });
   }
   BP.myRank = function (t) { var save = tab; tab = t || 'week'; var list = rows(), i = list.findIndex(function (r) { return r.uid === BP.user.uid; }); tab = save; return { rank: i + 1, of: list.length }; };
@@ -1136,8 +1157,10 @@ window.BP_CONFIG = {
   BP.badWords = function () { var c = (BP.C.set || {}).banwords; return (c && c.words && c.words.length ? c.words : BP.DEFAULT_BAD).map(function (w) { return norm(w).trim(); }).filter(Boolean); };
   BP.findBad = function (text) { var t = norm(text); return BP.badWords().find(function (w) { return t.indexOf(' ' + w + ' ') >= 0; }) || null; };
   async function autoBan(text) {
+    var res = 'banned';
+    try { res = await BP.db.rpc('forum_violation', { p_sample: String(text).slice(0, 120) }); } catch (e) { console.error(e); }
+    if (res === 'warned') { BP.warnedOnce = true; alert('تحذير أول وأخير: الألفاظ دي ممنوعة في المنتدى. لو اتكررت الحساب هيتحظر من المنصة كلها. الرسالة ما اتبعتتش.'); return; }
     var rec = { name: BP.S.name, reason: 'ألفاظ ممنوعة في المنتدى', auto: true, ts: Date.now(), sample: String(text).slice(0, 120) };
-    try { await BP.db.put('bans', BP.user.uid, rec, BP.user.uid); } catch (e) { console.error(e); }
     BP.banned = true; BP.C.bans = [{ id: BP.user.uid, owner: BP.user.uid, data: rec }]; BP.render();
   }
   function name(uid) { var r = (BP.C.scores || []).find(function (x) { return x.id === uid; }); return r ? r.data.name : 'طالب'; }
@@ -1956,10 +1979,16 @@ window.BP_CONFIG = {
     var bw = ((BP.C.set || {}).banwords || {}).words || BP.DEFAULT_BAD;
     var h = '<div class="card"><h3>المحظورين (' + bans.length + ')</h3>' + (bans.length ? bans.map(function (b) { return '<div class="blk"><div style="flex:1"><b>' + esc(b.data.name || stuName(b.id)) + '</b><span class="n">' + esc(b.data.reason || '') + (b.data.auto ? ' - تلقائي' : ' - يدوي') + ' - ' + BP.fmtTs(b.data.ts || 0) + '</span>' + (b.data.sample ? '<span class="n">"' + esc(b.data.sample) + '"</span>' : '') + '</div><button class="chip" onclick="A.unban(\'' + b.id + '\')">فك الحظر</button></div>'; }).join('') : '<div class="mut">مفيش حد محظور.</div>') + '</div>';
     h += '<div class="card"><h3>حظر طالب</h3><select id="bu">' + students.map(function (r) { return '<option value="' + r.id + '">' + esc(r.data.name) + '</option>'; }).join('') + '</select><label class="f">السبب</label><input type="text" id="br"><div style="margin-top:10px"><button class="btn sm" onclick="A.ban()">احظر</button></div></div>';
+    var dr = BP.C.del_req || [], wn = BP.C.warns || [];
+    h += '<div class="card"><h3>طلبات حذف الحساب (' + dr.length + ')</h3>' + (dr.length ? dr.map(function (r) { return '<div class="blk"><div style="flex:1"><b>' + esc(r.data.name || stuName(r.id)) + '</b><span class="n">' + BP.fmtTs(r.data.ts || 0) + '</span></div><button class="chip" onclick="A.delReqDone(\'' + r.id + '\')">تم الحذف / تجاهل</button></div>'; }).join('') : '<p class="mut">مفيش طلبات.</p>') + '<p class="mut" style="margin-top:8px">الحذف الفعلي بيتم من لوحة Supabase (Authentication). بعدها اضغط الزرار عشان الطلب يتشال.</p></div>';
+    h += '<div class="card"><h3>إعادة باسورد طالب</h3><select id="rpu">' + (BP.C.scores || []).map(function (r) { return '<option value="' + r.id + '">' + esc(r.data.name) + '</option>'; }).join('') + '</select><label class="f">الباسورد الجديد (8 حروف أو أكتر)</label><input type="text" id="rpw" dir="ltr"><div style="margin-top:10px"><button class="btn sm" onclick="A.resetPw()">غيّر الباسورد</button></div><p class="mut" style="margin-top:8px">بلّغ الطالب بالباسورد الجديد بنفسك.</p></div>';
+    h += '<div class="card"><h3>اللي اتحذروا (' + wn.length + ')</h3>' + (wn.length ? wn.map(function (r) { return '<div class="blk"><div style="flex:1"><b>' + esc(r.data.name || stuName(r.id)) + '</b><span class="n">' + BP.fmtTs(r.data.ts || 0) + '</span></div></div>'; }).join('') : '<p class="mut">لسه محدش.</p>') + '</div>';
     h += '<div class="card"><h3>الكلمات الممنوعة</h3><p class="mut">الفلتر بيحظر أوتوماتيك أي حد يكتبها في المنتدى. كل كلمة أو جملة في سطر. ممكن يحصل حظر بالغلط، فراجع المحظورين وفك الحظر.</p><textarea id="bw" rows="7">' + esc(bw.join('\n')) + '</textarea><div style="margin-top:10px"><button class="btn sm" onclick="A.bwSave()">حفظ</button></div></div>';
     return h;
   };
   A.ban = async function () { var u = val('bu'); if (!u) return; await put('bans', u, { name: stuName(u), reason: val('br').trim() || 'قرار الإدارة', auto: false, ts: Date.now() }, u); await reload(['bans']); };
+  A.delReqDone = async function (id) { await BP.db.del('del_req', id); await reload(['del_req']); };
+  A.resetPw = async function () { var u = val('rpu'), w = val('rpw'); if (!u || w.length < 8) { alert('الباسورد لازم 8 حروف أو أكتر'); return; } try { await BP.db.rpc('admin_reset_pw', { uid: u, newpw: w }); BP.$('rpw').value = ''; alert('الباسورد اتغير. بلّغ الطالب بيه.'); } catch (e) { alert('ما اتغيرش: ' + e.message); } };
   A.unban = async function (id) { await BP.db.del('bans', id); await reload(['bans']); };
   A.bwSave = async function () { var w = val('bw').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); await put('settings', 'banwords', { words: w }); await reload(['settings']); };
 
@@ -2219,7 +2248,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     if (BP.S.religion !== 'muslim') return '<h2 class="title">متصدرين الصلوات</h2><div class="card mut">الميزة دي للمسلمين بس.</div>';
     var ws = BP.weekStart(), me = BP.user.uid;
     var list = (BP.C.scores || []).filter(function (r) { return r.data && r.data.sal != null; }).map(function (r) {
-      var d = r.data; return { uid: r.id, name: d.name, photo: d.photo, team: d.team, week: d.salWs === ws ? (d.salW || 0) : 0, total: d.sal || 0 };
+      var d = r.data; return { uid: r.id, name: d.name, photo: (BP.C.photos || {})[r.id] || null, team: d.team, week: d.salWs === ws ? (d.salW || 0) : 0, total: d.sal || 0 };
     }).sort(function (a, b) { return b[btab] - a[btab]; });
     var h = '<h2 class="title">متصدرين الصلوات</h2><p class="mut">ترتيب منفصل عن متصدرين النقاط. بيظهر فيه بس اللي فعّل الظهور.</p>';
         h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>اظهر في ترتيب الصلوات</b><div class="mut" style="font-size:12px">اسمك ونقاط صلواتك بس هيظهروا للمشتركين. ممكن تقفله في أي وقت.</div></div><button class="chip ' + (st().pub ? 'on' : '') + '" onclick="A.salahPubSet(' + (st().pub ? 'false' : 'true') + ')">' + (st().pub ? 'شغّال' : 'مقفول') + '</button></div></div>';
@@ -2248,6 +2277,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     return '<div class="blk" style="cursor:pointer" onclick="BP.go(\'wird\')"><div style="flex:1"><b>الورد اليومي</b><span class="n">' + (w.done ? 'خلصت ورد النهاردة' : 'ورد النهاردة مستنيك') + '</span></div><span class="chip">' + (w.done ? 'تم' : 'افتح') + '</span></div>';
   };
   A.relSet = function (v) { BP.S.religion = v; BP.save(); BP.rerender(); };
+  A.delMe = async function () { if (!confirm('تأكيد طلب حذف حسابك؟')) return; try { await BP.db.put('del_req', BP.user.uid, { name: BP.S.name || '', ts: Date.now() }, BP.user.uid); alert('الطلب اتبعت للإدارة.'); } catch (e) { alert('الطلب اتبعت قبل كده أو حصلت مشكلة.'); } };
   A.relChange = function () { delete BP.S.religion; BP.save(); BP.rerender(); };
   async function getPage(n) {
     if (cache[n]) return cache[n];
@@ -2294,6 +2324,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   var _s = BP.screens.settings;
   BP.screens.settings = function () {
     var h = _s(), r = BP.S.religion;
+    h += '<div class="card"><h3>حذف الحساب</h3><div class="mut">لو عايز تحذف حسابك، ابعت الطلب والإدارة بتنفذه.</div><div style="margin-top:8px"><button class="chip" onclick="A.delMe()">احذف حسابي</button></div></div>';
     return h + '<div class="card"><h3>الورد اليومي</h3><div class="mut">اختيارك: ' + (r === 'muslim' ? 'مسلم' : r === 'christian' ? 'مسيحي' : 'لسه مختارتش') + '</div><div style="margin-top:8px"><button class="chip" onclick="A.relSet(\'muslim\')">مسلم</button> <button class="chip" onclick="A.relSet(\'christian\')">مسيحي</button> <button class="chip" onclick="A.relChange()">مش عايز أجاوب</button></div><div class="mut" style="margin-top:8px;font-size:13px">' + NOTE + '</div></div>';
   };
 })(window.BP);

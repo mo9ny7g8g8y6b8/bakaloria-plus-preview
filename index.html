@@ -1507,7 +1507,7 @@ window.BP_CONFIG = {
 /* "دخول الإدارة": code entry for students, panel for admins. The owner manages admins by one-time codes. */
 (function (BP) {
   var A = window.A, esc = BP.esc, tab = 'tasks', draft = null, grade = null, libSel = '', msg = '';
-  var TABS = [['tasks', 'المهام'], ['ann', 'الإعلانات'], ['camp', 'المعسكر'], ['exams', 'الامتحانات'], ['grading', 'التصحيح'], ['lib', 'المكتبة'], ['sums', 'الملخصات'], ['words', 'الكلمات'], ['mod', 'المنتدى والحظر'], ['report', 'التقرير'], ['dq', 'سؤال النهاردة'], ['team', 'الإدارة']];
+  var TABS = [['tasks', 'المهام'], ['ann', 'الإعلانات'], ['msgs', 'الرسائل'], ['camp', 'المعسكر'], ['exams', 'الامتحانات'], ['grading', 'التصحيح'], ['lib', 'المكتبة'], ['sums', 'الملخصات'], ['words', 'الكلمات'], ['mod', 'المنتدى والحظر'], ['report', 'التقرير'], ['dq', 'سؤال النهاردة'], ['team', 'الإدارة']];
   function val(id) { var e = BP.$(id); return e ? e.value : ''; }
   function put(c, id, d, owner) { return BP.db.put(c, id, d, owner || BP.user.uid); }
   async function reload(cols) { await BP.refresh(cols); BP.rerender(); }
@@ -1601,6 +1601,20 @@ window.BP_CONFIG = {
     var list = BP.rows('announcements').sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
     return '<div class="card"><h3>إعلان جديد</h3><p class="mut">بيظهر للطلبة أول ما يدخلوا.</p><label class="f">العنوان</label><input type="text" id="ant"><label class="f">النص</label><textarea id="anb" rows="3"></textarea><div style="margin-top:12px"><button class="btn" onclick="A.annAdd()">انشر</button></div></div>' +
       list.map(function (a) { return '<div class="blk"><div style="flex:1"><b>' + esc(a.title) + '</b><span class="n">' + (a.active !== false ? 'شغال' : 'موقوف') + ' - ' + BP.fmtTs(a.ts || 0) + '</span></div><button class="chip" onclick="A.annTgl(\'' + a._id + '\')">' + (a.active !== false ? 'وقّف' : 'شغّل') + '</button><button class="chip" onclick="A.del(\'announcements\',\'' + a._id + '\')">شيل</button></div>'; }).join('');
+  };
+  PANELS.msgs = function () {
+    var sc = (BP.C.scores || []).filter(function (r) { return r.data && r.data.name; }).sort(function (a, b) { return String(a.data.name).localeCompare(String(b.data.name), 'ar'); });
+    return '<div class="card"><h3>رسالة جوه المنصة</h3><p class="mut">بتوصل للطالب في الرئيسية وفي "الرسائل" من المزيد، ومعاها إشعار لو المنصة مفتوحة. تقدر تبعتها لطالب أو للكل.</p><label class="f">لمين</label><select id="msto"><option value="all">كل الطلاب (' + sc.length + ')</option>' + sc.map(function (r) { return '<option value="' + esc(r.id) + '">' + esc(r.data.name) + '</option>'; }).join('') + '</select><label class="f">العنوان</label><input type="text" id="mst"><label class="f">الرسالة</label><textarea id="msb" rows="4"></textarea><div class="chips" style="margin-top:8px"><button class="chip" onclick="A.msgTpl()">صيغة لطيفة لتذكير بمحاضرة</button></div><div style="margin-top:12px"><button class="btn" onclick="A.msgSend()">ابعت</button> <span id="msm" class="mut"></span></div></div>';
+  };
+  A.msgTpl = function () { BP.$('mst').value = 'محاضرة مستنياك'; BP.$('msb').value = 'لاحظنا إن في محاضرة لسه ماخلصتهاش. مفيش مشكلة خالص. ابدأ بأي جزء تقدر عليه النهاردة، وكل خطوة بتفرق. لو محتاج مساعدة قولنا.'; };
+  A.msgSend = async function () {
+    var to = val('msto'), t = val('mst').trim(), b = val('msb').trim(), m = BP.$('msm'); if (!t || !b) { alert('اكتب العنوان والرسالة'); return; }
+    var ids = to === 'all' ? (BP.C.scores || []).map(function (r) { return r.id; }) : [to];
+    if (to === 'all' && !confirm('تبعت الرسالة لـ ' + ids.length + ' طالب؟')) return;
+    m.textContent = 'بيبعت...';
+    try { for (var k = 0; k < ids.length; k += 6) await Promise.all(ids.slice(k, k + 6).map(function (uid) { return BP.db.put('notifs', BP.uid('nt'), { title: t, body: b, msg: true, from: 'الإدارة', ts: Date.now(), read: false }, uid); })); }
+    catch (e) { m.textContent = ''; alert('حصلت مشكلة: ' + e.message); return; }
+    m.textContent = 'اتبعتت لـ ' + ids.length; BP.$('mst').value = ''; BP.$('msb').value = '';
   };
   A.annAdd = async function () { var t = val('ant').trim(); if (!t) { alert('اكتب العنوان'); return; } await put('announcements', BP.uid('an'), { title: t, body: val('anb').trim(), active: true, ts: Date.now() }); await reload(['announcements']); };
   A.annTgl = async function (id) { var r = BP.C.announcements.find(function (x) { return x.id === id; }); r.data.active = r.data.active === false; r.data.ts = Date.now(); await put('announcements', id, r.data, r.owner); await reload(['announcements']); };
@@ -2775,9 +2789,10 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     var c = sc(), td = BP.dayNo(), t = [];
     names().forEach(function (n) {
       var s = cfg(n), dt = c.doneToday && c.doneToday.day === td ? c.doneToday.ids : {};
-      if (s.rel > 0) {
+      var dn = s.done != null ? s.done : (s.open && s.upTo > 0 ? s.upTo - 1 : null);
+      if (s.rel > 0 && dn != null) {
         if (dt['x' + n]) t.push({ id: 'x' + n, k: 'next', s: n, no: dt['x' + n], d: 1 });
-        else { var no = (s.done || 0) + 1; if (no <= relNow(n)) t.push({ id: 'x' + n, k: 'next', s: n, no: no, d: 0 }); }
+        else { var no = dn + 1; if (no <= relNow(n)) t.push({ id: 'x' + n, k: 'next', s: n, no: no, d: 0 }); }
       } else if (lecToday(n, td)) t.push({ id: 'n' + n, k: 'new', s: n, d: c.marks['n' + td + n] ? 1 : 0 });
     });
     names().forEach(function (n) { if (hwOn(n, td)) t.push({ id: 'h' + n, k: 'hw', s: n, d: c.marks['h' + td + n] ? 1 : 0 }); else if (c.late[n]) t.push({ id: 'l' + n, k: 'late', s: n, d: 0 }); });
@@ -2791,6 +2806,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     var c = sc(), td = BP.dayNo(), t = plan().find(function (x) { return x.id === id; }); if (!t) return; var dt = c.doneToday;
     if (!t.d) {
       dt.ids[id] = 1;
+      (c.last = c.last || {})[t.s] = td;
       if (t.k === 'next') { dt.ids[id] = t.no; var sx = sc().subs[t.s]; if (sx) sx.done = t.no; } else if (t.k === 'new') c.marks['n' + td + t.s] = 1; else if (t.k === 'hw') c.marks['h' + td + t.s] = 1; else if (t.k === 'late') { dt.ids[id] = c.late[t.s]; delete c.late[t.s]; } else { dt.ids[id] = c.miss[t.s]; delete c.miss[t.s]; }
       c.log[td] = (c.log[td] || 0) + 1; BP.touch();
     } else {
@@ -2814,17 +2830,39 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     var td = BP.dayNo() + 1, out = []; if (!sc().on) return out;
     names().forEach(function (n) { if (lecToday(n, td)) out.push('محاضرة ' + n); if (hwOn(n, td)) out.push('واجب ' + n); }); return out;
   }
+  /* gentle in-app nudge: a lecture is waiting and nothing was finished in that subject for 2+ days (only for students who set their schedule) */
+  function nudges() {
+    var c = sc(), td = BP.dayNo(), out = []; if (!c.on) return out; c.nudge = c.nudge || {}; c.last = c.last || {};
+    plan().forEach(function (t) {
+      if ((t.k !== 'next' && t.k !== 'new') || t.d) return;
+      var since = Math.max(c.last[t.s] || 0, c.start || td); if (td - since < 2 || c.nudge[t.s] === td) return;
+      out.push({ s: t.s, no: t.k === 'next' ? t.no : 0 });
+    });
+    return out;
+  }
+  BP.screens.inbox = function () {
+    var l = BP.rows('notifs').filter(function (n) { return n.msg; }).sort(function (a, b) { return b.ts - a.ts; });
+    var h = '<h2 class="title">الرسائل</h2>';
+    if (!l.length) return h + '<div class="card mut">مفيش رسائل.</div>';
+    return h + l.map(function (n) { return '<div class="card" style="' + (n.read ? '' : 'border-color:var(--y)') + '"><b>' + esc(n.title) + '</b><div class="mut" style="font-size:12px">' + esc(n.from || 'الإدارة') + ' - ' + BP.fmtTs(n.ts) + '</div><div style="margin-top:8px;white-space:pre-wrap">' + esc(n.body || '') + '</div>' + (n.read ? '' : '<button class="chip" style="margin-top:8px" onclick="A.notifRead(\'' + n._id + '\')">تمام</button>') + '</div>'; }).join('');
+  };
+  A.sdNudge = function (n) { var c = sc(); (c.nudge = c.nudge || {})[n] = BP.dayNo(); BP.save(); BP.rerender(); };
+  function nudgeBar() {
+    return nudges().map(function (x) {
+      return '<div class="hint" style="margin:0 0 10px"><b>' + (x.no ? 'محاضرة ' + x.no + ' في ' : 'محاضرة ') + esc(x.s) + ' مستنياك</b><div>لسه ماخلصتهاش، ومفيش مشكلة. ابدأ بأي جزء تقدر عليه النهاردة، كل خطوة بتفرق.</div><div style="display:flex;gap:8px;margin-top:8px"><button class="chip" onclick="BP.go(\'study\')">ابدأ جلسة مذاكرة</button><button class="chip" onclick="A.sdNudge(\'' + String(x.s).replace(/'/g, '') + '\')">تمام</button></div></div>';
+    }).join('');
+  }
   BP.cuHome = function () {
     var c = sc(); if (!BP.S.onboarded || !names().length) return '';
     if (!c.on) return '<div class="hint" style="margin:0 0 10px"><b>حدد مواعيد محاضراتك وواجباتك</b><div>عشان المنصة تطلّعلك مهام النهاردة وتفكّرك بالمحاضرة الجديدة والواجب. بياخد دقيقة.</div><button class="btn sm" style="margin-top:8px" onclick="BP.go(\'schedsetup\')">حدّد دلوقتي</button></div>';
     var p = plan(), done = p.filter(function (x) { return x.d; }).length, tm = tomorrow();
     var h = '<div class="card"><h3 style="margin-bottom:4px">مواعيد المحاضرات والواجبات</h3><div class="mut" style="font-size:12px;margin-bottom:6px">' + (p.length ? 'مهام النهاردة: ' + done + ' من ' + p.length : 'مفيش محاضرة جديدة ولا واجب النهاردة') + '</div>' + p.map(taskRow).join('');
     if (tm.length) h += '<div class="mut" style="font-size:13px;margin-top:8px">بكره: ' + esc(tm.join('، ')) + '</div>';
-    return h + '<div style="margin-top:10px"><button class="btn sm ghost" onclick="BP.go(\'schedsetup\')">عدّل المواعيد</button></div></div>';
+    return nudgeBar() + h + '<div style="margin-top:10px"><button class="btn sm ghost" onclick="BP.go(\'schedsetup\')">عدّل المواعيد</button></div></div>';
   };
   /* setup screen */
   function dayChips(n, key, sel) { return '<div class="chips" style="margin-top:6px">' + BP.DAYS.map(function (d, i) { return '<button class="chip ' + (sel.indexOf(i) >= 0 ? 'on' : '') + '" onclick="A.sdTog(\'' + n + '\',\'' + key + '\',' + i + ')">' + d + '</button>'; }).join('') + '</div>'; }
-  function getDraft() { if (!draft) { draft = {}; names().forEach(function (n) { var s = cfg(n); draft[n] = { open: !!s.open, upTo: s.upTo > 0 ? s.upTo : 0, rel: s.rel > 0 ? s.rel : 0, done: s.done > 0 ? s.done : 0, lec: s.lec.slice(), hw: s.hw.slice() }; }); } return draft; }
+  function getDraft() { if (!draft) { draft = {}; names().forEach(function (n) { var s = cfg(n); draft[n] = { open: !!s.open, upTo: s.upTo > 0 ? s.upTo : 0, rel: s.rel > 0 ? s.rel : 0, done: s.done != null ? s.done : (s.open && s.upTo > 0 && s.rel > 0 ? s.upTo - 1 : 0), lec: s.lec.slice(), hw: s.hw.slice() }; }); } return draft; }
   A.sdTog = function (n, key, i) { var s = getDraft()[n], a = s[key], k = a.indexOf(i); if (k >= 0) a.splice(k, 1); else a.push(i); BP.rerender(); };
   A.sdOpen = function (n) { var s = getDraft()[n]; s.open = !s.open; BP.rerender(); };
   function num(v) { var x = parseInt(String(v).replace(/[^0-9]/g, ''), 10); return x > 0 ? Math.min(x, 999) : 0; }
@@ -2873,7 +2911,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   }
   setTimeout(notifyDue, 7000); setInterval(notifyDue, 300000);
   var oldW = BP.wirdHome; BP.wirdHome = function () { var x = ''; try { x = BP.cuHome(); } catch (e) { console.error(e); } return x + (oldW ? oldW() : ''); };
-  var oldMore = BP.screens.more; BP.screens.more = function () { var h = oldMore(); return h.replace('<h2 class="title">المزيد</h2>', '<h2 class="title">المزيد</h2><button class="opt" onclick="BP.go(\'schedsetup\')"><b>مواعيد المحاضرات والواجبات</b></button>'); };
+  var oldMore = BP.screens.more; BP.screens.more = function () { var h = oldMore(); return h.replace('<h2 class="title">المزيد</h2>', '<h2 class="title">المزيد</h2><button class="opt" onclick="BP.go(\'inbox\')"><b>الرسائل</b></button><button class="opt" onclick="BP.go(\'schedsetup\')"><b>مواعيد المحاضرات والواجبات</b></button>'); };
   var oldWk = BP.screens.weekly; BP.screens.weekly = function () {
     var h = oldWk(), c = sc(); if (!c.on) return h; var ws = BP.weekStart(), n = 0, days = 0; Object.keys(c.log).forEach(function (d) { if (+d >= ws && c.log[d] > 0) { n += c.log[d]; days++; } });
     var miss = 0; Object.keys(c.miss).forEach(function (k) { miss += c.miss[k]; });
@@ -2889,7 +2927,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   var A = window.A, esc = BP.esc, MAXP = 12, run = null, board = null, tick = null, pollT = null, lastFetch = 0, busy = false, msg = '';
   function st() { var S = BP.S; if (!S.study) S.study = { pub: false, subj: '', focus: false }; if (!S.study.log) S.study.log = {}; return S.study; }
   BP.studyPub = function () { return st().pub ? { stdPub: true } : {}; };
-  function nextLec(n) { try { var x = ((BP.S.sched || {}).subs || {})[n]; return x && x.rel > 0 ? (x.done || 0) + 1 : 0; } catch (e) { return 0; } }
+  function nextLec(n) { try { var x = ((BP.S.sched || {}).subs || {})[n]; var dn = x ? (x.done != null ? x.done : (x.open && x.upTo > 0 ? x.upTo - 1 : null)) : null; return x && x.rel > 0 && dn != null ? dn + 1 : 0; } catch (e) { return 0; } }
   function mm(sec) { sec = Math.max(0, Math.round(sec)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return h ? h + ' س ' + m + ' د' : m + ' د'; }
   function clock(sec) { sec = Math.max(0, Math.round(sec)); return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); }
   function nameOf(uid) { var r = (BP.C.scores || []).find(function (x) { return x.id === uid; }); return r && r.data && r.data.stdPub ? (r.data.name || 'طالب') : null; }

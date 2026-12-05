@@ -91,7 +91,7 @@
   var NEEDLE = '<button class="btn sm ghost" style="margin-top:10px" onclick="A.tmLeave()">اخرج من الفريق</button></div>';
 
   var oldTeams = BP.screens.teams;
-  BP.screens.teams = function () {
+  var wrappedTeams = function () {
     var h = oldTeams.apply(this, arguments);
     if (typeof h !== 'string' || h.indexOf('A.tmLeave()') === -1) return h;
     startChat();
@@ -99,6 +99,12 @@
     else h += chatHtml();
     return h;
   };
+  /* الحفاظ على الدوال المربوطة بالشاشة الأصلية (زرار «فرق المذاكرة» بينده reload) */
+  Object.keys(oldTeams).forEach(function (k) {
+    if (k !== 'length' && k !== 'name' && k !== 'prototype') wrappedTeams[k] = oldTeams[k];
+  });
+  wrappedTeams.reload = function () { stopChat(); chat = null; return oldTeams.reload ? oldTeams.reload.apply(this, arguments) : null; };
+  BP.screens.teams = wrappedTeams;
 
   var lastPeek = 0;
   function maybePeek() {

@@ -2727,14 +2727,15 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   var A = window.A, esc = BP.esc, PTS = 3, draft = null;
   function sc() { var S = BP.S; if (!S.sched) S.sched = {}; var c = S.sched; if (!c.subs) c.subs = {}; if (!c.marks) c.marks = {}; if (!c.miss) c.miss = {}; if (!c.late) c.late = {}; if (!c.log) c.log = {}; return c; }
   function names() { return BP.subjectNames(); }
-  function cfg(n) { var s = sc().subs[n]; return s || { open: false, lec: [], hw: [] }; }
-  function lecToday(n, d) { var s = cfg(n); return !s.open && s.lec.indexOf(BP.dow(d)) >= 0; }
+  function cfg(n) { var s = sc().subs[n]; return s || { open: false, upTo: 0, lec: [], hw: [] }; }
+  function allOpen(n) { var s = cfg(n); return !!s.open && !(s.upTo > 0); }
+  function lecToday(n, d) { var s = cfg(n); return s.lec.indexOf(BP.dow(d)) >= 0; }
   function hwOn(n, d) { return cfg(n).hw.indexOf(BP.dow(d)) >= 0; }
   function rollover() {
     var c = sc(), td = BP.dayNo(); if (!c.on) return; if (c.proc == null) { c.proc = td - 1; return; }
     var from = Math.max(c.proc + 1, td - 60); if (from > td - 1) return;
     for (var d = from; d <= td - 1; d++) names().forEach(function (n) {
-      if (lecToday(n, d) && !c.marks['n' + d + n]) c.miss[n] = (c.miss[n] || 0) + 1;
+      if (lecToday(n, d) && !allOpen(n) && !c.marks['n' + d + n]) c.miss[n] = (c.miss[n] || 0) + 1;
       if (hwOn(n, d) && !c.marks['h' + d + n]) c.late[n] = d;
     });
     c.proc = td - 1; BP.save();
@@ -2787,20 +2788,21 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   };
   /* setup screen */
   function dayChips(n, key, sel) { return '<div class="chips" style="margin-top:6px">' + BP.DAYS.map(function (d, i) { return '<button class="chip ' + (sel.indexOf(i) >= 0 ? 'on' : '') + '" onclick="A.sdTog(\'' + n + '\',\'' + key + '\',' + i + ')">' + d + '</button>'; }).join('') + '</div>'; }
-  function getDraft() { if (!draft) { draft = {}; names().forEach(function (n) { var s = cfg(n); draft[n] = { open: !!s.open, lec: s.lec.slice(), hw: s.hw.slice() }; }); } return draft; }
+  function getDraft() { if (!draft) { draft = {}; names().forEach(function (n) { var s = cfg(n); draft[n] = { open: !!s.open, upTo: s.upTo > 0 ? s.upTo : 0, lec: s.lec.slice(), hw: s.hw.slice() }; }); } return draft; }
   A.sdTog = function (n, key, i) { var s = getDraft()[n], a = s[key], k = a.indexOf(i); if (k >= 0) a.splice(k, 1); else a.push(i); BP.rerender(); };
   A.sdOpen = function (n) { var s = getDraft()[n]; s.open = !s.open; BP.rerender(); };
+  A.sdUp = function (n, v) { var x = parseInt(String(v).replace(/[^0-9]/g, ''), 10); getDraft()[n].upTo = x > 0 ? Math.min(x, 999) : 0; };
   A.sdSave = function () {
-    var c = sc(), d = getDraft(); Object.keys(d).forEach(function (n) { c.subs[n] = { open: d[n].open, lec: d[n].open ? [] : d[n].lec.slice().sort(), hw: d[n].hw.slice().sort() }; });
+    var c = sc(), d = getDraft(); Object.keys(d).forEach(function (n) { c.subs[n] = { open: d[n].open, upTo: d[n].open && d[n].upTo > 0 ? d[n].upTo : 0, lec: d[n].lec.slice().sort(), hw: d[n].hw.slice().sort() }; });
     if (!c.on) { c.on = 1; c.start = BP.dayNo(); c.proc = BP.dayNo() - 1; } c.seen = 1; draft = null; BP.save(); BP.go('home'); BP.rerender();
   };
   A.sdLater = function () { sc().seen = 1; draft = null; BP.save(); BP.go('home'); BP.rerender(); };
   BP.screens.schedsetup = function () {
-    var c = sc(), d = getDraft(), h = '<h2 class="title">مواعيد المحاضرات والواجبات</h2><p class="mut">لكل مادة اختار أيام نزول المحاضرة الجديدة وأيام تسليم الواجب. لو محاضرات المادة كلها مفتوحة من غير ميعاد، اختار "مفتوحة" وحدد الواجب بس. تقدر تعدّلها بعدين من المزيد.</p>';
+    var c = sc(), d = getDraft(), h = '<h2 class="title">مواعيد المحاضرات والواجبات</h2><p class="mut">لكل مادة اختار أيام نزول المحاضرة الجديدة وأيام تسليم الواجب. لو محاضرات المادة مفتوحة اختار "مفتوحة" (وتقدر تحدد لحد أنهي محاضرة)، وأيام نزول الجديد تفضل شغالة. تقدر تعدّلها بعدين من المزيد.</p>';
     h += names().map(function (n) {
       var s = d[n];
       return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>' + esc(n) + (((BP.S.subjects || []).find(function (x) { return x.n === n; }) || {}).teacher ? ' <span class="mut" style="font-size:12px;font-weight:400">(' + esc(BP.S.subjects.find(function (x) { return x.n === n; }).teacher) + ')</span>' : '') + '</b><button class="chip ' + (s.open ? 'on' : '') + '" onclick="A.sdOpen(\'' + n + '\')">المحاضرات مفتوحة</button></div>' +
-        (s.open ? '<div class="mut" style="font-size:12px;margin-top:6px">مفيش ميعاد نزول للمحاضرات.</div>' : '<div class="mut" style="font-size:12px;margin-top:8px">المحاضرة بتنزل يوم</div>' + dayChips(n, 'lec', s.lec)) +
+        (s.open ? '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span class="mut" style="font-size:12px">مفتوحة لحد المحاضرة رقم</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.upTo > 0 ? s.upTo : '') + '" placeholder="كلها" oninput="A.sdUp(\'' + n + '\',this.value)" style="width:80px;text-align:center"></div><div class="mut" style="font-size:12px;margin-top:4px">سيبها فاضية لو كل المحاضرات مفتوحة. اللي بعد الرقم بيتعامل كجديد.</div>' : '') + '<div class="mut" style="font-size:12px;margin-top:8px">المحاضرة الجديدة بتنزل يوم</div>' + dayChips(n, 'lec', s.lec) +
         '<div class="mut" style="font-size:12px;margin-top:8px">الواجب بيتسلم يوم</div>' + dayChips(n, 'hw', s.hw) + '</div>';
     }).join('');
     return h + '<div style="display:flex;gap:8px;margin-top:6px"><button class="btn" onclick="A.sdSave()">حفظ</button><button class="btn ghost" onclick="A.sdLater()">' + (c.on ? 'رجوع' : 'بعدين') + '</button></div>';

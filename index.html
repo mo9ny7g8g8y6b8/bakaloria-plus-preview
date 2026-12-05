@@ -714,7 +714,7 @@ window.BP_CONFIG = {
 (function (BP) {
   var A = window.A, esc = BP.esc;
   BP.ALL_SUBJECTS = ['اللغة العربية', 'التاريخ', 'اللغة الإنجليزية', 'الفيزياء', 'الرياضيات', 'الكيمياء', 'البرمجة', 'علم النفس', 'اللغة الفرنسية', 'اللغة الألمانية', 'اللغة الإيطالية', 'اللغة الإسبانية', 'المحاسبة', 'إدارة الأعمال'];
-  BP.KIND = { lecture: 'محاضرة جديدة', homework: 'واجب', task: 'مهمة', review: 'مراجعة' };
+  BP.KIND = { lecture: 'محاضرة جديدة', homework: 'واجب', task: 'مهمة', review: 'مراجعة', backlog: 'تراكم' };
 
   /* ---- tasks the admin posted (visible to students with that subject) ---- */
   BP.myTasks = function () {
@@ -732,7 +732,7 @@ window.BP_CONFIG = {
   function taskRow(t, late) {
     var done = !!BP.C.mine[t._id], s = subOf(t.sub), note = '';
     if (t.kind === 'lecture') note = s ? (s.cum ? 'مادة تراكمية: ذاكرها مع اللي قبلها' : 'مادة مش مترابطة: ذاكرها على طول') : '';
-    return '<div class="blk ' + (done ? 'done' : '') + '" style="cursor:pointer" onclick="A.taskTgl(\'' + t._id + '\')"><div style="font-size:22px;min-width:26px">' + (done ? '&#10003;' : '&#9711;') + '</div><div style="flex:1"><b>' + esc(t.title) + '</b><span class="n">' + esc(t.sub || 'عام') + ' - ' + (BP.KIND[t.kind] || 'مهمة') + (late ? ' - فاتت من ' + BP.dateLabel(t.day) : '') + (t.pts ? ' - ' + t.pts + ' نقاط' : ' - 5 نقاط') + '</span>' + (t.note ? '<span class="n" style="display:block">' + esc(t.note) + '</span>' : '') + (note ? '<span class="n" style="display:block;color:var(--yt)">' + note + '</span>' : '') + '</div></div>';
+    return '<div class="blk ' + (done ? 'done' : '') + '" style="cursor:pointer" onclick="A.taskTgl(\'' + t._id + '\')"><div style="font-size:22px;min-width:26px">' + (done ? '&#10003;' : '&#9711;') + '</div><div style="flex:1"><b>' + esc(t.title) + '</b><span class="n">' + esc(t.sub || 'عام') + ' - ' + (BP.KIND[t.kind] || 'مهمة') + (late ? (t.kind === 'backlog' ? ' - تراكم من ' + BP.dateLabel(t.day) : ' - فاتت من ' + BP.dateLabel(t.day)) : '') + (t.mins ? ' - ' + t.mins + ' دقيقة' : '') + (t.due ? ' - ميعاده ' + BP.dateLabel(t.due) : '') + (t.pts ? ' - ' + t.pts + ' نقاط' : ' - 5 نقاط') + '</span>' + (t.note ? '<span class="n" style="display:block">' + esc(t.note) + '</span>' : '') + (note ? '<span class="n" style="display:block;color:var(--yt)">' + note + '</span>' : '') + '</div></div>';
   }
 
   /* ---- own homework with student deadlines ---- */
@@ -1532,15 +1532,15 @@ window.BP_CONFIG = {
   /* ---- daily tasks ---- */
   PANELS.tasks = function () {
     var td = BP.dayNo(), list = BP.rows('daily_tasks').sort(function (a, b) { return b.day - a.day; }).slice(0, 60);
-    var h = '<div class="card"><h3>نزّل مهمة</h3><label class="f">المادة</label>' + subSelect('tsub') + '<label class="f">النوع</label><select id="tkind"><option value="lecture">محاضرة جديدة</option><option value="homework">واجب</option><option value="task">مهمة</option><option value="review">مراجعة</option></select>' +
-      '<label class="f">العنوان</label><input type="text" id="ttl" placeholder="مثال: الدرس الثالث"><label class="f">اليوم</label><input type="date" id="tday" value="' + BP.isoFromDay(td) + '"><label class="f">ملاحظة (اختياري)</label><input type="text" id="tnote"><label class="f">النقاط</label><input type="number" id="tpts" value="5" min="1" max="100"><div style="margin-top:12px"><button class="btn" onclick="A.taskAdd()">نزّل</button></div></div>';
+    var h = '<div class="card"><h3>نزّل مهمة</h3><label class="f">المادة</label>' + subSelect('tsub') + '<label class="f">النوع</label><select id="tkind"><option value="lecture">محاضرة جديدة</option><option value="homework">واجب</option><option value="task">مهمة</option><option value="review">مراجعة</option><option value="backlog">تراكم</option></select>' +
+      '<label class="f">العنوان</label><input type="text" id="ttl" placeholder="مثال: الدرس الثالث"><label class="f">اليوم</label><input type="date" id="tday" value="' + BP.isoFromDay(td) + '"><label class="f">المدة بالدقايق (اختياري)</label><input type="number" id="tmin" min="1" max="600" inputmode="numeric" placeholder="مثال: 60"><label class="f">ميعاد التسليم (اختياري)</label><input type="date" id="tdue"><label class="f">ملاحظة (اختياري)</label><input type="text" id="tnote"><label class="f">النقاط</label><input type="number" id="tpts" value="5" min="1" max="100"><div style="margin-top:12px"><button class="btn" onclick="A.taskAdd()">نزّل</button></div></div>';
     h += '<h3 class="kufi" style="margin:10px 0">اللي نزل</h3>' + (list.length ? list.map(function (t) { var n = BP.rows('completions').filter(function (c) { return c.task === t._id; }).length; return '<div class="blk"><div style="flex:1"><b>' + esc(t.title) + '</b><span class="n">' + esc(t.sub) + ' - ' + (BP.KIND[t.kind] || '') + ' - ' + BP.dateLabel(t.day) + ' - ' + n + ' خلّصوها</span></div><button class="chip" onclick="A.del(\'daily_tasks\',\'' + t._id + '\')">مسح</button></div>'; }).join('') : '<div class="mut">لسه مفيش.</div>');
     return h;
   };
   A.taskAdd = async function () {
     var t = val('ttl').trim(); if (!t) { alert('اكتب العنوان'); return; }
     var p = Math.max(1, Math.min(100, Math.round(+val('tpts') || 5)));
-    await put('daily_tasks', BP.uid('tk'), { sub: val('tsub'), kind: val('tkind'), title: t, day: BP.dayFromIso(val('tday')), note: val('tnote').trim(), pts: p, ts: Date.now() });
+    await put('daily_tasks', BP.uid('tk'), { sub: val('tsub'), kind: val('tkind'), title: t, day: BP.dayFromIso(val('tday')), note: val('tnote').trim(), pts: p, mins: Math.max(0, Math.min(600, Math.round(+val('tmin') || 0))), due: val('tdue') ? BP.dayFromIso(val('tdue')) : 0, ts: Date.now() });
     await reload(['daily_tasks']);
   };
   A.del = async function (col, id) { if (!confirm('تمسح؟')) return; await BP.db.del(col, id); await reload([col]); };
@@ -2718,6 +2718,122 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; if (BP.user) BP.rerender(); });
   window.addEventListener('appinstalled', function () { deferred = null; try { localStorage.setItem(KEY, '1'); } catch (e) {} if (BP.user) BP.rerender(); });
   setTimeout(check, 2500); setInterval(check, 60000);
+})(window.BP);
+</script>
+
+<script>
+/* "مواعيد المحاضرات والواجبات": the student says when each subject's new lectures and homework land; the platform turns it into daily tasks and reminders */
+(function (BP) {
+  var A = window.A, esc = BP.esc, PTS = 3, draft = null;
+  function sc() { var S = BP.S; if (!S.sched) S.sched = {}; var c = S.sched; if (!c.subs) c.subs = {}; if (!c.marks) c.marks = {}; if (!c.miss) c.miss = {}; if (!c.late) c.late = {}; if (!c.log) c.log = {}; return c; }
+  function names() { return BP.subjectNames(); }
+  function cfg(n) { var s = sc().subs[n]; return s || { open: false, lec: [], hw: [] }; }
+  function lecToday(n, d) { var s = cfg(n); return !s.open && s.lec.indexOf(BP.dow(d)) >= 0; }
+  function hwOn(n, d) { return cfg(n).hw.indexOf(BP.dow(d)) >= 0; }
+  function rollover() {
+    var c = sc(), td = BP.dayNo(); if (!c.on) return; if (c.proc == null) { c.proc = td - 1; return; }
+    var from = Math.max(c.proc + 1, td - 60); if (from > td - 1) return;
+    for (var d = from; d <= td - 1; d++) names().forEach(function (n) {
+      if (lecToday(n, d) && !c.marks['n' + d + n]) c.miss[n] = (c.miss[n] || 0) + 1;
+      if (hwOn(n, d) && !c.marks['h' + d + n]) c.late[n] = d;
+    });
+    c.proc = td - 1; BP.save();
+  }
+  function mk() {
+    var c = sc(), td = BP.dayNo(), t = [];
+    names().forEach(function (n) { if (lecToday(n, td)) t.push({ id: 'n' + n, k: 'new', s: n, d: c.marks['n' + td + n] ? 1 : 0 }); });
+    names().forEach(function (n) { if (hwOn(n, td)) t.push({ id: 'h' + n, k: 'hw', s: n, d: c.marks['h' + td + n] ? 1 : 0 }); else if (c.late[n]) t.push({ id: 'l' + n, k: 'late', s: n, d: 0 }); });
+    names().forEach(function (n) { if (c.miss[n]) t.push({ id: 'm' + n, k: 'miss', s: n, n: c.miss[n], d: 0 }); });
+    return t;
+  }
+  function plan() { var c = sc(); if (!c.on) return []; rollover(); var p = mk(), td = BP.dayNo(); (c.doneToday = c.doneToday || {}); if (c.doneToday.day !== td) c.doneToday = { day: td, ids: {} }; p.forEach(function (x) { if (c.doneToday.ids[x.id]) x.d = 1; }); return p; }
+  function title(t) {
+    return t.k === 'new' ? 'ذاكر المحاضرة الجديدة في ' + t.s : t.k === 'hw' ? 'سلّم واجب ' + t.s : t.k === 'late' ? 'واجب ' + t.s + ' لسه ماتسلمش' : 'كمّل ' + (t.n === 1 ? 'محاضرة' : t.n === 2 ? 'محاضرتين' : t.n + (t.n <= 10 ? ' محاضرات' : ' محاضرة')) + ' فاتت في ' + t.s;
+  }
+  A.sdTask = function (id) {
+    var c = sc(), td = BP.dayNo(), t = plan().find(function (x) { return x.id === id; }); if (!t) return; var dt = c.doneToday;
+    if (!t.d) {
+      dt.ids[id] = 1;
+      if (t.k === 'new') c.marks['n' + td + t.s] = 1; else if (t.k === 'hw') c.marks['h' + td + t.s] = 1; else if (t.k === 'late') { dt.ids[id] = c.late[t.s]; delete c.late[t.s]; } else { dt.ids[id] = c.miss[t.s]; delete c.miss[t.s]; }
+      c.log[td] = (c.log[td] || 0) + 1; BP.touch();
+    } else {
+      var v = dt.ids[id]; delete dt.ids[id];
+      if (t.k === 'new') delete c.marks['n' + td + t.s]; else if (t.k === 'hw') delete c.marks['h' + td + t.s]; else if (t.k === 'late') c.late[t.s] = v; else c.miss[t.s] = v;
+      c.log[td] = Math.max(0, (c.log[td] || 0) - 1);
+    }
+    BP.save(); BP.rerender();
+  };
+  function taskRow(t) {
+    var gone = t.d && (t.k === 'late' || t.k === 'miss');
+    return '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--k4)"><div style="flex:1;' + (t.d ? 'opacity:.6' : '') + '"><b style="font-size:14px">' + esc(title(t)) + '</b><div class="mut" style="font-size:12px">' + PTS + ' نقاط</div></div><button class="chip ' + (t.d ? 'on' : '') + '" onclick="A.sdTask(\'' + t.id.replace(/'/g, '') + '\')">' + (t.d ? 'تم - تراجع' : 'خلصت') + '</button></div>';
+  }
+  BP.cuPts = function () {
+    var lg = ((BP.S && BP.S.sched) || {}).log || {}, ws = BP.weekStart(), w = 0, t = 0;
+    Object.keys(lg).forEach(function (d) { var p = (lg[d] || 0) * PTS; t += p; if (+d >= ws) w += p; });
+    return { week: w, total: t };
+  };
+  var oldCamp = BP.campPts; BP.campPts = function () { var o = oldCamp ? oldCamp() : { week: 0, total: 0 }, p = BP.cuPts(); return { week: (o.week || 0) + p.week, total: (o.total || 0) + p.total }; };
+  function tomorrow() {
+    var td = BP.dayNo() + 1, out = []; if (!sc().on) return out;
+    names().forEach(function (n) { if (lecToday(n, td)) out.push('محاضرة ' + n); if (hwOn(n, td)) out.push('واجب ' + n); }); return out;
+  }
+  BP.cuHome = function () {
+    var c = sc(); if (!BP.S.onboarded || !names().length) return '';
+    if (!c.on) return '<div class="hint" style="margin:0 0 10px"><b>حدد مواعيد محاضراتك وواجباتك</b><div>عشان المنصة تطلّعلك مهام النهاردة وتفكّرك بالمحاضرة الجديدة والواجب. بياخد دقيقة.</div><button class="btn sm" style="margin-top:8px" onclick="BP.go(\'schedsetup\')">حدّد دلوقتي</button></div>';
+    var p = plan(), done = p.filter(function (x) { return x.d; }).length, tm = tomorrow();
+    var h = '<div class="card"><h3 style="margin-bottom:4px">مواعيد المحاضرات والواجبات</h3><div class="mut" style="font-size:12px;margin-bottom:6px">' + (p.length ? 'مهام النهاردة: ' + done + ' من ' + p.length : 'مفيش محاضرة جديدة ولا واجب النهاردة') + '</div>' + p.map(taskRow).join('');
+    if (tm.length) h += '<div class="mut" style="font-size:13px;margin-top:8px">بكره: ' + esc(tm.join('، ')) + '</div>';
+    return h + '<div style="margin-top:10px"><button class="btn sm ghost" onclick="BP.go(\'schedsetup\')">عدّل المواعيد</button></div></div>';
+  };
+  /* setup screen */
+  function dayChips(n, key, sel) { return '<div class="chips" style="margin-top:6px">' + BP.DAYS.map(function (d, i) { return '<button class="chip ' + (sel.indexOf(i) >= 0 ? 'on' : '') + '" onclick="A.sdTog(\'' + n + '\',\'' + key + '\',' + i + ')">' + d + '</button>'; }).join('') + '</div>'; }
+  function getDraft() { if (!draft) { draft = {}; names().forEach(function (n) { var s = cfg(n); draft[n] = { open: !!s.open, lec: s.lec.slice(), hw: s.hw.slice() }; }); } return draft; }
+  A.sdTog = function (n, key, i) { var s = getDraft()[n], a = s[key], k = a.indexOf(i); if (k >= 0) a.splice(k, 1); else a.push(i); BP.rerender(); };
+  A.sdOpen = function (n) { var s = getDraft()[n]; s.open = !s.open; BP.rerender(); };
+  A.sdSave = function () {
+    var c = sc(), d = getDraft(); Object.keys(d).forEach(function (n) { c.subs[n] = { open: d[n].open, lec: d[n].open ? [] : d[n].lec.slice().sort(), hw: d[n].hw.slice().sort() }; });
+    if (!c.on) { c.on = 1; c.start = BP.dayNo(); c.proc = BP.dayNo() - 1; } c.seen = 1; draft = null; BP.save(); BP.go('home'); BP.rerender();
+  };
+  A.sdLater = function () { sc().seen = 1; draft = null; BP.save(); BP.go('home'); BP.rerender(); };
+  BP.screens.schedsetup = function () {
+    var c = sc(), d = getDraft(), h = '<h2 class="title">مواعيد المحاضرات والواجبات</h2><p class="mut">لكل مادة اختار أيام نزول المحاضرة الجديدة وأيام تسليم الواجب. لو محاضرات المادة كلها مفتوحة من غير ميعاد، اختار "مفتوحة" وحدد الواجب بس. تقدر تعدّلها بعدين من المزيد.</p>';
+    h += names().map(function (n) {
+      var s = d[n];
+      return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>' + esc(n) + (((BP.S.subjects || []).find(function (x) { return x.n === n; }) || {}).teacher ? ' <span class="mut" style="font-size:12px;font-weight:400">(' + esc(BP.S.subjects.find(function (x) { return x.n === n; }).teacher) + ')</span>' : '') + '</b><button class="chip ' + (s.open ? 'on' : '') + '" onclick="A.sdOpen(\'' + n + '\')">المحاضرات مفتوحة</button></div>' +
+        (s.open ? '<div class="mut" style="font-size:12px;margin-top:6px">مفيش ميعاد نزول للمحاضرات.</div>' : '<div class="mut" style="font-size:12px;margin-top:8px">المحاضرة بتنزل يوم</div>' + dayChips(n, 'lec', s.lec)) +
+        '<div class="mut" style="font-size:12px;margin-top:8px">الواجب بيتسلم يوم</div>' + dayChips(n, 'hw', s.hw) + '</div>';
+    }).join('');
+    return h + '<div style="display:flex;gap:8px;margin-top:6px"><button class="btn" onclick="A.sdSave()">حفظ</button><button class="btn ghost" onclick="A.sdLater()">' + (c.on ? 'رجوع' : 'بعدين') + '</button></div>';
+  };
+  /* first time after sign-up: show the setup once; later a bar on home reminds until it is done */
+  var origR = BP.render; BP.render = function () {
+    try {
+      var S = BP.S;
+      if (BP.user && S && S.consent && S.identDone && S.onboarded && !BP.banned && !sc().seen && names().length && (location.hash || '').indexOf('schedsetup') < 0) { sc().seen = 1; BP.save(); location.hash = '#/schedsetup'; }
+    } catch (e) {}
+    origR();
+  };
+  /* device reminders while the app is open: once per item per day */
+  function notifyDue() {
+    try {
+      if (!BP.S || !BP.user || !sc().on || !window.Notification || Notification.permission !== 'granted') return;
+      var td = BP.dayNo(), items = [];
+      names().forEach(function (n) { if (lecToday(n, td)) items.push(['n' + n + td, 'محاضرة جديدة النهاردة في ' + n]); if (hwOn(n, td)) items.push(['h' + n + td, 'واجب ' + n + ' بيتسلم النهاردة']); if (hwOn(n, td + 1)) items.push(['t' + n + td, 'واجب ' + n + ' بيتسلم بكره']); });
+      items.forEach(function (it) {
+        var key = 'bp:sd:' + BP.user.uid + ':' + it[0]; if (localStorage.getItem(key)) return; localStorage.setItem(key, '1');
+        if (navigator.serviceWorker && navigator.serviceWorker.ready) navigator.serviceWorker.ready.then(function (r) { r.showNotification('بكالوريا بلس', { body: it[1], icon: '' + BP_ASSETS.mark + '', dir: 'rtl', lang: 'ar' }); });
+      });
+    } catch (e) {}
+  }
+  setTimeout(notifyDue, 7000); setInterval(notifyDue, 300000);
+  var oldW = BP.wirdHome; BP.wirdHome = function () { var x = ''; try { x = BP.cuHome(); } catch (e) { console.error(e); } return x + (oldW ? oldW() : ''); };
+  var oldMore = BP.screens.more; BP.screens.more = function () { var h = oldMore(); return h.replace('<h2 class="title">المزيد</h2>', '<h2 class="title">المزيد</h2><button class="opt" onclick="BP.go(\'schedsetup\')"><b>مواعيد المحاضرات والواجبات</b></button>'); };
+  var oldWk = BP.screens.weekly; BP.screens.weekly = function () {
+    var h = oldWk(), c = sc(); if (!c.on) return h; var ws = BP.weekStart(), n = 0, days = 0; Object.keys(c.log).forEach(function (d) { if (+d >= ws && c.log[d] > 0) { n += c.log[d]; days++; } });
+    var miss = 0; Object.keys(c.miss).forEach(function (k) { miss += c.miss[k]; });
+    var card = '<div class="card"><h3>المحاضرات والواجبات الجديدة</h3><div>خلصت ' + n + ' مهمة في ' + days + ' يوم الأسبوع ده.</div>' + (miss || Object.keys(c.late).length ? '<div class="mut" style="font-size:13px;margin-top:4px">فاضل ' + (miss ? miss + ' محاضرة فاتت' : '') + (miss && Object.keys(c.late).length ? ' و' : '') + (Object.keys(c.late).length ? Object.keys(c.late).length + ' واجب لسه ماتسلمش' : '') + '. هتلاقيهم في مهام النهاردة.</div>' : '') + '</div>';
+    var i = h.lastIndexOf('<button class="btn ghost"'); return i < 0 ? h + card : h.slice(0, i) + card + h.slice(i);
+  };
 })(window.BP);
 </script>
 

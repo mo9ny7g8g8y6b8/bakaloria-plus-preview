@@ -3026,6 +3026,52 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   var oldMore = BP.screens.more; BP.screens.more = function () { var h = oldMore(); return h.replace('<h2 class="title">المزيد</h2>', '<h2 class="title">المزيد</h2><button class="opt" onclick="BP.go(\'study\')"><b>غرفة المذاكرة</b></button>'); };
 })(window.BP);
 </script>
+<script>
+/* "دفتر الأخطاء": questions the student got wrong (exams and the daily question) come back for review after 1, 3, 7, 14 and 30 days */
+(function (BP) {
+  var A = window.A, esc = BP.esc, STEPS = [1, 3, 7, 14, 30];
+  function st() { var S = BP.S; if (!S.mist) S.mist = { st: {}, dq: [] }; if (!S.mist.st) S.mist.st = {}; if (!S.mist.dq) S.mist.dq = []; return S.mist; }
+  function items() {
+    var m = st(), out = [], me = BP.user && BP.user.uid, exams = BP.rows('exams');
+    BP.rows('exam_subs').forEach(function (s) {
+      if (me && s._owner && s._owner !== me) return; var per = s.per || {}, ex = exams.find(function (e) { return e._id === s.exam; }); if (!ex) return;
+      Object.keys(per).forEach(function (q) {
+        if (per[q] !== false) return; var qq = (ex.qs || []).find(function (x) { return x.id === q; }); if (!qq || !qq.text) return;
+        var id = 'e:' + s.exam + ':' + q, o = m.st[id] || {}, d0 = BP.dayNo(s.ts || Date.now()) + 1;
+        if (out.some(function (x) { return x.id === id; })) return;
+        out.push({ id: id, text: qq.text, src: ex.title || 'امتحان', due: o.due != null ? o.due : d0, step: o.step || 0, done: !!o.done });
+      });
+    });
+    m.dq.forEach(function (x) { var o = m.st[x.id] || {}; out.push({ id: x.id, text: x.q, src: 'سؤال النهاردة', ans: x.a, due: o.due != null ? o.due : BP.dayNo(x.ts) + 1, step: o.step || 0, done: !!o.done }); });
+    return out;
+  }
+  function dueList() { var td = BP.dayNo(); return items().filter(function (x) { return !x.done && x.due <= td; }); }
+  A.miRes = function (id, ok) {
+    var m = st(), o = m.st[id] || { step: 0 }, td = BP.dayNo();
+    if (ok) { o.step = (o.step || 0) + 1; if (o.step >= STEPS.length) { o.done = true; o.due = td; } else o.due = td + STEPS[o.step]; } else { o.step = 0; o.due = td + 1; }
+    m.st[id] = o; BP.save(); BP.touch(); BP.rerender();
+  };
+  var oldPick = A.dqPick;
+  A.dqPick = function (i) {
+    var d = BP.dailyQ(); var had = BP.S.dq && BP.S.dq.day === BP.dayNo(); oldPick(i);
+    try { if (d && !had && i !== d.c) { var m = st(), id = 'd:' + BP.dayNo(); if (!m.dq.some(function (x) { return x.id === id; })) { m.dq.push({ id: id, q: d.q, a: d.o[d.c], ts: Date.now() }); if (m.dq.length > 60) m.dq.shift(); BP.save(); } } } catch (e) {}
+  };
+  BP.screens.mistakes = function () {
+    var all = items(), due = dueList(), left = all.filter(function (x) { return !x.done && x.due > BP.dayNo(); }).length, mastered = all.filter(function (x) { return x.done; }).length;
+    var h = '<h2 class="title">دفتر الأخطاء</h2><p class="mut">الأسئلة اللي غلطت فيها بترجعلك بعد يوم وبعد 3 أيام وأسبوع وأسبوعين وشهر. لو فكرتها اضغط "فكرتها"، ولو لسه صعبة هترجع بكره.</p>';
+    h += '<div class="card"><div class="row" style="text-align:center">' + BP.stat(due.length, 'للمراجعة دلوقتي', 'var(--yt)') + BP.stat(left, 'مستنية ميعادها') + BP.stat(mastered, 'اتثبتت') + '</div></div>';
+    if (!due.length) return h + '<div class="card mut">' + (all.length ? 'مفيش حاجة للمراجعة النهاردة.' : 'لسه مفيش أخطاء متسجلة. أي سؤال تغلط فيه في امتحان أو في سؤال النهاردة هيتحفظ هنا.') + '</div>';
+    return h + due.map(function (x) {
+      return '<div class="card"><div class="mut" style="font-size:12px;margin-bottom:6px">' + esc(x.src) + '</div><div style="white-space:pre-wrap">' + esc(x.text) + '</div>' + (x.ans ? '<div class="hint" style="margin-top:10px">الإجابة الصح: ' + esc(x.ans) + '</div>' : '') + '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn sm" onclick="A.miRes(\'' + x.id.replace(/'/g, '') + '\',true)">فكرتها</button><button class="btn sm ghost" onclick="A.miRes(\'' + x.id.replace(/'/g, '') + '\',false)">لسه صعبة</button></div></div>';
+    }).join('');
+  };
+  var oldW = BP.wirdHome; BP.wirdHome = function () {
+    var x = ''; try { var n = dueList().length; if (n) x = '<div class="hint" style="margin:0 0 10px"><b>دفتر الأخطاء: ' + n + (n > 10 ? ' سؤال' : n > 2 ? ' أسئلة' : ' سؤال') + ' للمراجعة</b><div>أسئلة غلطت فيها قبل كده، راجعها دلوقتي عشان تثبت.</div><button class="chip" style="margin-top:8px" onclick="BP.go(\'mistakes\')">راجع</button></div>'; } catch (e) { console.error(e); }
+    return x + (oldW ? oldW() : '');
+  };
+  var oldMore = BP.screens.more; BP.screens.more = function () { var h = oldMore(); return h.replace('<h2 class="title">المزيد</h2>', '<h2 class="title">المزيد</h2><button class="opt" onclick="BP.go(\'mistakes\')"><b>دفتر الأخطاء</b></button>'); };
+})(window.BP);
+</script>
 </body>
 
 </html>

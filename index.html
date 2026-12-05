@@ -2727,7 +2727,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   var A = window.A, esc = BP.esc, PTS = 3, draft = null;
   function sc() { var S = BP.S; if (!S.sched) S.sched = {}; var c = S.sched; if (!c.subs) c.subs = {}; if (!c.marks) c.marks = {}; if (!c.miss) c.miss = {}; if (!c.late) c.late = {}; if (!c.log) c.log = {}; return c; }
   function names() { return BP.subjectNames(); }
-  function cfg(n) { var s = sc().subs[n]; return s || { open: false, upTo: 0, lec: [], hw: [] }; }
+  function cfg(n) { var s = sc().subs[n]; return s || { open: false, upTo: 0, rel: 0, lec: [], hw: [] }; }
   function allOpen(n) { var s = cfg(n); return !!s.open && !(s.upTo > 0); }
   function lecToday(n, d) { var s = cfg(n); return s.lec.indexOf(BP.dow(d)) >= 0; }
   function hwOn(n, d) { return cfg(n).hw.indexOf(BP.dow(d)) >= 0; }
@@ -2788,12 +2788,20 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   };
   /* setup screen */
   function dayChips(n, key, sel) { return '<div class="chips" style="margin-top:6px">' + BP.DAYS.map(function (d, i) { return '<button class="chip ' + (sel.indexOf(i) >= 0 ? 'on' : '') + '" onclick="A.sdTog(\'' + n + '\',\'' + key + '\',' + i + ')">' + d + '</button>'; }).join('') + '</div>'; }
-  function getDraft() { if (!draft) { draft = {}; names().forEach(function (n) { var s = cfg(n); draft[n] = { open: !!s.open, upTo: s.upTo > 0 ? s.upTo : 0, lec: s.lec.slice(), hw: s.hw.slice() }; }); } return draft; }
+  function getDraft() { if (!draft) { draft = {}; names().forEach(function (n) { var s = cfg(n); draft[n] = { open: !!s.open, upTo: s.upTo > 0 ? s.upTo : 0, rel: s.rel > 0 ? s.rel : 0, lec: s.lec.slice(), hw: s.hw.slice() }; }); } return draft; }
   A.sdTog = function (n, key, i) { var s = getDraft()[n], a = s[key], k = a.indexOf(i); if (k >= 0) a.splice(k, 1); else a.push(i); BP.rerender(); };
   A.sdOpen = function (n) { var s = getDraft()[n]; s.open = !s.open; BP.rerender(); };
-  A.sdUp = function (n, v) { var x = parseInt(String(v).replace(/[^0-9]/g, ''), 10); getDraft()[n].upTo = x > 0 ? Math.min(x, 999) : 0; };
+  function num(v) { var x = parseInt(String(v).replace(/[^0-9]/g, ''), 10); return x > 0 ? Math.min(x, 999) : 0; }
+  function warnTxt(s) { return s.open && s.upTo > 0 && s.rel > 0 && s.upTo > s.rel ? 'الرقم أكبر من عدد المحاضرات النازلة (' + s.rel + '). هيتحفظ ' + s.rel + '.' : ''; }
+  function warnSet(n) { var e = document.getElementById('sdw' + names().indexOf(n)); if (e) e.textContent = warnTxt(getDraft()[n]); }
+  A.sdUp = function (n, v) { getDraft()[n].upTo = num(v); warnSet(n); };
+  A.sdRel = function (n, v) { getDraft()[n].rel = num(v); warnSet(n); };
   A.sdSave = function () {
-    var c = sc(), d = getDraft(); Object.keys(d).forEach(function (n) { c.subs[n] = { open: d[n].open, upTo: d[n].open && d[n].upTo > 0 ? d[n].upTo : 0, lec: d[n].lec.slice().sort(), hw: d[n].hw.slice().sort() }; });
+    var c = sc(), d = getDraft(); Object.keys(d).forEach(function (n) {
+      var o = cfg(n), x = d[n], rel = x.rel > 0 ? x.rel : 0, up = x.open && x.upTo > 0 ? x.upTo : 0; if (rel && up > rel) up = rel;
+      c.subs[n] = { open: x.open, upTo: up, rel: rel, lec: x.lec.slice().sort(), hw: x.hw.slice().sort() };
+      if (x.open && up > 0 && rel > 0 && (o.rel !== rel || o.upTo !== up)) { if (rel > up) c.miss[n] = rel - up; else delete c.miss[n]; }
+    });
     if (!c.on) { c.on = 1; c.start = BP.dayNo(); c.proc = BP.dayNo() - 1; } c.seen = 1; draft = null; BP.save(); BP.go('home'); BP.rerender();
   };
   A.sdLater = function () { sc().seen = 1; draft = null; BP.save(); BP.go('home'); BP.rerender(); };
@@ -2802,7 +2810,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     h += names().map(function (n) {
       var s = d[n];
       return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>' + esc(n) + (((BP.S.subjects || []).find(function (x) { return x.n === n; }) || {}).teacher ? ' <span class="mut" style="font-size:12px;font-weight:400">(' + esc(BP.S.subjects.find(function (x) { return x.n === n; }).teacher) + ')</span>' : '') + '</b><button class="chip ' + (s.open ? 'on' : '') + '" onclick="A.sdOpen(\'' + n + '\')">المحاضرات مفتوحة</button></div>' +
-        (s.open ? '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span class="mut" style="font-size:12px">مفتوحة لحد المحاضرة رقم</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.upTo > 0 ? s.upTo : '') + '" placeholder="كلها" oninput="A.sdUp(\'' + n + '\',this.value)" style="width:80px;text-align:center"></div><div class="mut" style="font-size:12px;margin-top:4px">سيبها فاضية لو كل المحاضرات مفتوحة. اللي بعد الرقم بيتعامل كجديد.</div>' : '') + '<div class="mut" style="font-size:12px;margin-top:8px">المحاضرة الجديدة بتنزل يوم</div>' + dayChips(n, 'lec', s.lec) +
+        '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span class="mut" style="font-size:12px">نزل كام محاضرة لحد دلوقتي</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.rel > 0 ? s.rel : '') + '" placeholder="مش عارف" oninput="A.sdRel(\'' + n + '\',this.value)" style="width:80px;text-align:center"></div>' + (s.open ? '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span class="mut" style="font-size:12px">مفتوحة لحد المحاضرة رقم</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.upTo > 0 ? s.upTo : '') + '" placeholder="كلها" oninput="A.sdUp(\'' + n + '\',this.value)" style="width:80px;text-align:center"></div><div class="mut" style="font-size:12px;margin-top:4px">سيبها فاضية لو كل المحاضرات مفتوحة. اللي نزل بعد الرقم بيتعامل كجديد.</div>' : '') + '<div id="sdw' + names().indexOf(n) + '" style="font-size:12px;margin-top:4px;color:var(--yt)">' + warnTxt(s) + '</div>' + '<div class="mut" style="font-size:12px;margin-top:8px">المحاضرة الجديدة بتنزل يوم</div>' + dayChips(n, 'lec', s.lec) +
         '<div class="mut" style="font-size:12px;margin-top:8px">الواجب بيتسلم يوم</div>' + dayChips(n, 'hw', s.hw) + '</div>';
     }).join('');
     return h + '<div style="display:flex;gap:8px;margin-top:6px"><button class="btn" onclick="A.sdSave()">حفظ</button><button class="btn ghost" onclick="A.sdLater()">' + (c.on ? 'رجوع' : 'بعدين') + '</button></div>';

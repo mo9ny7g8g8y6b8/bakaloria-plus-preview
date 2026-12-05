@@ -758,10 +758,12 @@ window.BP_CONFIG = {
     var S = BP.S, td = BP.dayNo(), pts0 = BP.myPts(), sal = (BP.salahTotal ? BP.salahTotal() : 0), cp = (BP.campPts ? BP.campPts() : { week: 0, total: 0 }), pts = { week: pts0.week + cp.week, total: pts0.total + sal + cp.total }, lv = BP.level(pts.total), h = '';
     /* notifications */
     var nt = BP.rows('notifs').filter(function (n) { return !n.read; }).sort(function (a, b) { return b.ts - a.ts; });
-    nt.forEach(function (n) { h += '<div class="hint" style="margin:0 0 10px"><b>' + esc(n.title) + '</b><div>' + esc(n.body || '') + '</div><button class="chip" style="margin-top:8px" onclick="A.notifRead(\'' + n._id + '\')">تمام</button>' + (n.camp ? ' <button class="chip" style="margin-top:8px" onclick="A.notifRead(\'' + n._id + '\');BP.go(\'camp\')">افتح المعسكر</button>' : '') + '</div>'; });
+    var promo = [];
+    nt.forEach(function (n) { promo.push('<div class="hint" style="margin:0 0 10px"><b>' + esc(n.title) + '</b><div>' + esc(n.body || '') + '</div><button class="chip" style="margin-top:8px" onclick="A.notifRead(\'' + n._id + '\')">تمام</button>' + (n.camp ? ' <button class="chip" style="margin-top:8px" onclick="A.notifRead(\'' + n._id + '\');BP.go(\'camp\')">افتح المعسكر</button>' : '') + '</div>'); });
     /* announcement */
     var an = BP.rows('announcements').filter(function (a) { return a.active !== false && !S.seen['an:' + a._id + ':' + (a.ts || 0)]; }).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); })[0];
-    if (an) h += '<div class="card ann"><div class="kufi" style="color:var(--yt);margin-bottom:6px">إعلان: ' + esc(an.title) + '</div><div style="white-space:pre-wrap">' + esc(an.body || '') + '</div><div style="margin-top:10px"><button class="btn sm" onclick="A.annSeen(\'' + an._id + '\',' + (an.ts || 0) + ')">تمام</button></div></div>';
+    if (an) promo.push('<div class="card ann"><div class="kufi" style="color:var(--yt);margin-bottom:6px">إعلان: ' + esc(an.title) + '</div><div style="white-space:pre-wrap">' + esc(an.body || '') + '</div><div style="margin-top:10px"><button class="btn sm" onclick="A.annSeen(\'' + an._id + '\',' + (an.ts || 0) + ')">تمام</button></div></div>');
+    try { (BP.barCands ? BP.barCands() : []).forEach(function (x) { promo.push(x); }); if (BP.schedPrompt) { var sp = BP.schedPrompt(); if (sp) promo.push(sp); } } catch (e) {}
     if (BP.campHome) h += BP.campHome();
     h += BP.wirdHome();
     if (BP.salahHome) h += BP.salahHome();
@@ -810,12 +812,14 @@ window.BP_CONFIG = {
     h += '<div class="card"><h3 style="margin-bottom:6px">خطة اليوم</h3>' + steps.map(function (x) {
       return '<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--k4)"><span style="color:' + (x.ok ? 'var(--grn)' : 'var(--mut)') + ';font-size:15px">' + (x.ok ? '&#10003;' : '&#9711;') + '</span><div style="flex:1"><b style="font-size:14px">' + x.t + '</b><div class="mut" style="font-size:12px">' + x.d + '</div></div></div>';
     }).join('') + '</div>';
+    h += '\u0001T1';
     /* today */
     var dow = BP.dow(td), sd = S.school.days.indexOf(dow) >= 0 ? BP.hrs(dow) : null;
     h += '<h2 class="title">النهاردة</h2><p class="mut">' + BP.DAYS[dow] + ' ' + BP.dateLabel(td) + (sd ? ' - المدرسة من ' + sd.from + ' لـ ' + sd.to : ' - مفيش مدرسة') + '</p>';
     var tasks = BP.myTasks(), today = tasks.filter(function (t) { return t.day === td; }), late = tasks.filter(function (t) { return t.day < td && !BP.C.mine[t._id]; }).sort(function (a, b) { return b.day - a.day; }).slice(0, 5);
     if (today.length) h += today.map(function (t) { return taskRow(t); }).join('');
     else h += '<div class="card mut">لسه مفيش مهام نازلة لليوم ده. أول ما الإدارة تنزّلها هتظهر هنا.</div>';
+    h += '\u0001T2';
     /* words */
     var wc = BP.C.words.length;
     h += '<div class="blk" style="cursor:pointer" onclick="BP.go(\'words\')"><div style="flex:1"><b>احفظ 10 كلمات</b><span class="n">' + (wc ? 'كلمات الإنجليزي اليومية' : 'لسه مفيش كلمات متضافة') + '</span></div></div>';
@@ -829,6 +833,8 @@ window.BP_CONFIG = {
       var c = weekCount(s.n), n = s.perWeek || 1;
       return '<div class="blk"><div style="flex:1"><b>' + esc(s.n) + '</b><span class="n">' + (s.teacher ? 'مع ' + esc(s.teacher) + ' - ' : '') + c + ' من ' + n + ' الأسبوع ده</span>' + BP.bar(Math.min(100, c / n * 100), 6) + '</div><div><button class="btn sm" onclick="A.lecAdd(' + i + ')">حضرت محاضرة</button>' + (c ? '<button class="chip" onclick="A.lecUndo(' + i + ')">تراجع</button>' : '') + '</div></div>';
     }).join('') + '</div>';
+    var a1 = h.indexOf('\u0001T1'), a2 = h.indexOf('\u0001T2');
+    if (a1 >= 0 && a2 > a1) h = (promo[0] || '') + h.slice(a1 + 3, a2) + h.slice(0, a1) + h.slice(a2 + 3); else h = (promo[0] || '') + h;
     return h;
   };
   A.annSeen = function (id, ts) { BP.S.seen['an:' + id + ':' + ts] = 1; BP.save(); BP.rerender(); };
@@ -2747,29 +2753,30 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     } catch (e) { pushOn = null; }
     if (was !== pushOn && BP.user) BP.rerender();
   }
-  function bars() {
-    var h = '';
-    if (canPush() && pushOn === false) {
+  function dis(k) { return !!(BP.S && BP.S.dis && BP.S.dis[k]); }
+  A.disSet = function (k) { var S = BP.S; if (!S.dis) S.dis = {}; S.dis[k] = 1; BP.save(); BP.rerender(); };
+  BP.barCands = function () {
+    var out = [];
+    if (!dis('push') && canPush() && pushOn === false) {
       var den = Notification.permission === 'denied';
-      h += '<div class="hint" style="margin:0 0 10px"><b>فعّل الإشعارات</b><div>' + (den ? 'الإشعارات مقفولة من إعدادات المتصفح. افتح إعدادات الموقع وفعّلها عشان توصلك المهام والمعسكرات والإعلانات.' : 'عشان توصلك المهام والمعسكرات والإعلانات حتى والتطبيق مقفول.') + '</div>' + (den ? '' : '<button class="btn sm" style="margin-top:8px" onclick="A.enableNotif()">تفعيل الإشعارات</button>') + '</div>';
+      out.push('<div class="hint" style="margin:0 0 10px"><b>فعّل الإشعارات</b><div>' + (den ? 'الإشعارات مقفولة من إعدادات المتصفح. افتح إعدادات الموقع وفعّلها عشان توصلك المهام والمعسكرات والإعلانات.' : 'عشان توصلك المهام والمعسكرات والإعلانات حتى والتطبيق مقفول.') + '</div>' + (den ? '' : '<button class="btn sm" style="margin-top:8px" onclick="A.enableNotif()">تفعيل الإشعارات</button> ') + '<button class="chip" style="margin-top:8px" onclick="A.disSet(\'push\')">مش دلوقتي</button></div>');
     }
-    if (!standalone() && !localStorage.getItem(KEY)) {
+    if (!dis('inst') && !standalone() && !localStorage.getItem(KEY)) {
       var ios = isIos(), and = isAnd(), t = '';
       if (ios || !and) t += '<div>آيفون (Safari): اضغط زر المشاركة ثم "إضافة إلى الشاشة الرئيسية".</div>';
       if (and || !ios) t += '<div>أندرويد (Chrome): اضغط قايمة النقط التلاتة ثم "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".</div>';
-      h += '<div class="hint" style="margin:0 0 10px"><b>ثبّت المنصة على الشاشة الرئيسية</b><div>تفتحها بسرعة زي أي تطبيق، والإشعارات على الآيفون مش بتشتغل غير بعد التثبيت.</div>' + t + '<div style="margin-top:8px">' + (deferred ? '<button class="btn sm" onclick="A.installApp()">تثبيت</button> ' : '') + '<button class="chip" onclick="A.installClose()">إغلاق</button></div></div>';
+      out.push('<div class="hint" style="margin:0 0 10px"><b>ثبّت المنصة على الشاشة الرئيسية</b><div>تفتحها بسرعة زي أي تطبيق، والإشعارات على الآيفون مش بتشتغل غير بعد التثبيت.</div>' + t + '<div style="margin-top:8px">' + (deferred ? '<button class="btn sm" onclick="A.installApp()">تثبيت</button> ' : '') + '<button class="chip" onclick="A.installClose()">إغلاق</button></div></div>');
     }
-    return h;
+    return out;
   }
   BP.render = function () {
     origRender();
     try {
       var main = document.getElementById('main'), nav = document.getElementById('nav');
       if (!BP.user || !nav || !nav.innerHTML) return;
-      var h = bars(); if (h) main.insertAdjacentHTML('afterbegin', h);
     } catch (e) {}
   };
-  A.installClose = function () { try { localStorage.setItem(KEY, '1'); } catch (e) {} BP.rerender(); };
+  A.installClose = function () { try { localStorage.setItem(KEY, '1'); } catch (e) {} A.disSet('inst'); };
   A.installApp = async function () { if (!deferred) return; try { deferred.prompt(); await deferred.userChoice; } catch (e) {} deferred = null; BP.rerender(); };
   A.enableNotif = async function () {
     try {
@@ -2879,9 +2886,13 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
       return '<div class="hint" style="margin:0 0 10px"><b>' + (x.no ? 'محاضرة ' + x.no + ' في ' : 'محاضرة ') + esc(x.s) + ' مستنياك</b><div>لسه ماخلصتهاش، ومفيش مشكلة. ابدأ بأي جزء تقدر عليه النهاردة، كل خطوة بتفرق.</div><div style="display:flex;gap:8px;margin-top:8px"><button class="chip" onclick="BP.go(\'study\')">ابدأ جلسة مذاكرة</button><button class="chip" onclick="A.sdNudge(\'' + String(x.s).replace(/'/g, '') + '\')">تمام</button></div></div>';
     }).join('');
   }
+  BP.schedPrompt = function () {
+    var c = sc(); if (c.on || !BP.S.onboarded || !names().length || (BP.S.dis && BP.S.dis.sched)) return '';
+    return '<div class="hint" style="margin:0 0 10px"><b>حدد مواعيد محاضراتك وواجباتك (اختياري)</b><div>عشان المنصة تفكّرك بالمحاضرة الجديدة والواجب. بياخد دقيقة، وتقدر تعملها في أي وقت من المزيد.</div><button class="btn sm" style="margin-top:8px" onclick="BP.go(\'schedsetup\')">حدّد دلوقتي</button> <button class="chip" style="margin-top:8px" onclick="A.disSet(\'sched\')">مش دلوقتي</button></div>';
+  };
   BP.cuHome = function () {
     var c = sc(); if (!BP.S.onboarded || !names().length) return '';
-    if (!c.on) return '<div class="hint" style="margin:0 0 10px"><b>حدد مواعيد محاضراتك وواجباتك</b><div>عشان المنصة تطلّعلك مهام النهاردة وتفكّرك بالمحاضرة الجديدة والواجب. بياخد دقيقة.</div><button class="btn sm" style="margin-top:8px" onclick="BP.go(\'schedsetup\')">حدّد دلوقتي</button></div>';
+    if (!c.on) return '';
     var p = plan(), done = p.filter(function (x) { return x.d; }).length, tm = tomorrow();
     var h = '<div class="card"><h3 style="margin-bottom:4px">مواعيد المحاضرات والواجبات</h3><div class="mut" style="font-size:12px;margin-bottom:6px">' + (p.length ? 'مهام النهاردة: ' + done + ' من ' + p.length : 'مفيش محاضرة جديدة ولا واجب النهاردة') + '</div>' + p.map(taskRow).join('');
     if (tm.length) h += '<div class="mut" style="font-size:13px;margin-top:8px">بكره: ' + esc(tm.join('، ')) + '</div>';
@@ -2920,7 +2931,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   var origR = BP.render; BP.render = function () {
     try {
       var S = BP.S;
-      if (BP.user && S && S.consent && S.identDone && S.onboarded && !BP.banned && !sc().seen && names().length && (location.hash || '').indexOf('schedsetup') < 0) { sc().seen = 1; BP.save(); location.hash = '#/schedsetup'; }
+      if (BP.user && S && S.consent && S.identDone && S.onboarded && !BP.banned && false) { }
     } catch (e) {}
     origR();
   };

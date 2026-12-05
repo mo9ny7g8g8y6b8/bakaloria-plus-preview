@@ -838,7 +838,27 @@ window.BP_CONFIG = {
     var dow = BP.dow(td), sd = S.school.days.indexOf(dow) >= 0 ? BP.hrs(dow) : null;
     h += '<h2 class="title">النهاردة</h2><p class="mut">' + BP.DAYS[dow] + ' ' + BP.dateLabel(td) + (sd ? ' - المدرسة من ' + sd.from + ' لـ ' + sd.to : ' - مفيش مدرسة') + '</p>';
     var tasks = BP.myTasks(), today = tasks.filter(function (t) { return t.day === td; }), late = tasks.filter(function (t) { return t.day < td && !BP.C.mine[t._id]; }).sort(function (a, b) { return b.day - a.day; }).slice(0, 5);
-    if (today.length) h += today.map(function (t) { return taskRow(t); }).join('');
+    if (today.length) {
+      /* مهمة أو اتنين بس في النهاردة: الأولوية للمادة اللي الطالب متأخر فيها أكتر، والمقعد التاني بيتبدل كل يوم */
+      var subKeys = [], bySub = {};
+      today.forEach(function (t) { var k = t.sub || 'عام'; if (!bySub[k]) { bySub[k] = []; subKeys.push(k); } bySub[k].push(t); });
+      var ranked = subKeys.map(function (k, i) {
+        var lt = tasks.filter(function (x) { return (x.sub || 'عام') === k && x.day < td && !BP.C.mine[x._id]; }).length;
+        var sc = lt * 3, sb = subOf(k);
+        if (sb) sc += Math.max(0, (sb.perWeek || 1) - weekCount(k));
+        return { k: k, i: i, sc: sc };
+      }).sort(function (a, b) { return b.sc - a.sc || a.i - b.i; });
+      var pick = [ranked[0]];
+      if (ranked.length > 1) { var rot = ranked.slice(1); pick.push(rot[td % rot.length]); }
+      var shownIds = {};
+      var shown = pick.map(function (r) {
+        var arr = bySub[r.k], t2 = arr.filter(function (x) { return !BP.C.mine[x._id]; })[0] || arr[0];
+        shownIds[t2._id] = 1; return t2;
+      });
+      var restTasks = today.filter(function (t) { return !shownIds[t._id]; });
+      h += shown.map(function (t) { return taskRow(t); }).join('');
+      if (restTasks.length) h += '<div class="day"><h3>باقي المهام<small>' + restTasks.length + ' مهمة كمان في مواد تانية</small></h3>' + restTasks.map(function (t) { return taskRow(t); }).join('') + '</div>';
+    }
     else h += '<div class="card mut">لسه مفيش مهام نازلة لليوم ده. أول ما الإدارة تنزّلها هتظهر هنا.</div>';
     h += '\u0001T2';
     /* words */

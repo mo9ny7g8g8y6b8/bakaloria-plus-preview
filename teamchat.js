@@ -99,10 +99,19 @@
     return h;
   };
 
+  var lastPeek = 0;
+  function maybePeek() {
+    var now = Date.now();
+    if (now - lastPeek < 20000) return;
+    lastPeek = now;
+    peekBadge();
+  }
+
   var oldMore = BP.screens.more;
   BP.screens.more = function () {
     var h = oldMore.apply(this, arguments);
     if (typeof h !== 'string') return h;
+    maybePeek();
     var bdg = badgeN > 0 ? ' <span style="background:var(--yt);color:#111;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700">' + badgeN + '</span>' : '';
     return h.replace('<b>فرق المذاكرة</b>', '<b>فرق المذاكرة</b>' + bdg);
   };
@@ -113,4 +122,8 @@
     setTimeout(function () { peekBadge(); }, 1500);
     setTimeout(scrollEnd, 400);
   };
+
+  /* الشارة لازم تتحدّث حتى لو الصفحة اتحمّلت قبل تحميل الملف ده */
+  setTimeout(function () { maybePeek(); }, 1500);
+  setInterval(function () { if (!document.hidden) maybePeek(); }, 60000);
 })();

@@ -441,6 +441,7 @@ window.BP_CONFIG = {
       if (BP.S.identDone) {
         var sc = { name: BP.S.name, photo: BP.S.photo || null, track: BP.S.track || null, team: BP.S.team || null };
         if (BP.salahPub) Object.assign(sc, BP.salahPub());
+        if (BP.studyPub) Object.assign(sc, BP.studyPub());
         sc.cj = Object.keys(BP.S.camps || {}).slice(-6);
         await BP.db.put('scores', BP.user.uid, sc, BP.user.uid);
         var list = BP.C.scores || (BP.C.scores = []);
@@ -2847,6 +2848,95 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
 })(window.BP);
 </script>
 
+<script>
+/* "غرفة المذاكرة": a shared study room. Time is counted on the server from active heartbeats only; names show only for students who opted in */
+(function (BP) {
+  var A = window.A, esc = BP.esc, MAXP = 12, run = null, board = null, tick = null, pollT = null, lastFetch = 0, busy = false, msg = '';
+  function st() { var S = BP.S; if (!S.study) S.study = { pub: false, subj: '', focus: false }; return S.study; }
+  BP.studyPub = function () { return st().pub ? { stdPub: true } : {}; };
+  function mm(sec) { sec = Math.max(0, Math.round(sec)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return h ? h + ' س ' + m + ' د' : m + ' د'; }
+  function clock(sec) { sec = Math.max(0, Math.round(sec)); return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); }
+  function nameOf(uid) { var r = (BP.C.scores || []).find(function (x) { return x.id === uid; }); return r && r.data && r.data.stdPub ? (r.data.name || 'طالب') : null; }
+  async function load() {
+    if (busy || !BP.user) return; busy = true;
+    try { board = await BP.db.rpc('study_board'); lastFetch = Date.now(); } catch (e) { console.error(e); }
+    busy = false; if (BP.route() === 'study') BP.rerender(); else paint();
+  }
+  async function ping() {
+    if (!run || run.phase !== 'work') return;
+    if (document.visibilityState !== 'visible') return;
+    try { await BP.db.rpc('study_ping', { s: run.subj }); } catch (e) { console.error(e); }
+  }
+  function paint() {
+    var t = document.getElementById('stTimer'); if (!t || !run) return;
+    var now = Date.now(), el = (now - run.t0) / 1000;
+    if (run.focus) {
+      var left = run.end - now; if (left <= 0) { phaseNext(); return; }
+      t.textContent = clock(left / 1000); var p = document.getElementById('stPhase'); if (p) p.textContent = run.phase === 'work' ? 'تركيز ' + run.cycle : 'راحة 5 دقايق';
+    } else t.textContent = clock(el);
+    var w = document.getElementById('stWarn'); if (w) w.textContent = document.visibilityState === 'visible' ? '' : 'افتح الصفحة عشان الوقت يتحسب.';
+  }
+  function phaseNext() {
+    if (!run) return; var now = Date.now();
+    if (run.phase === 'work') { run.phase = 'rest'; run.end = now + 5 * 60000; BP.db.rpc('study_stop').catch(function () {}); }
+    else { run.phase = 'work'; run.cycle++; run.end = now + 25 * 60000; ping(); }
+    try { if (navigator.vibrate) navigator.vibrate(200); } catch (e) {}
+    BP.rerender();
+  }
+  A.stSubj = function (n) { st().subj = n; BP.save(); BP.rerender(); };
+  A.stFocus = function () { st().focus = !st().focus; BP.save(); BP.rerender(); };
+  A.stPub = function () { st().pub = !st().pub; BP.save(); BP.rerender(); };
+  A.stStart = function () {
+    var s = st(); run = { t0: Date.now(), subj: s.subj || 'عام', focus: !!s.focus, phase: 'work', cycle: 1, end: Date.now() + 25 * 60000 };
+    ping(); clearInterval(tick); clearInterval(pollT);
+    tick = setInterval(function () { if (!run) return; paint(); }, 1000);
+    pollT = setInterval(function () { if (Date.now() - lastFetch > 25000) load(); }, 30000);
+    pingT = setInterval(function () { ping(); }, 60000);
+    setTimeout(load, 1500); BP.rerender();
+  };
+  var pingT = null;
+  A.stStop = function () {
+    var secs = run ? Math.round((Date.now() - run.t0) / 1000) : 0; run = null; clearInterval(tick); clearInterval(pollT); clearInterval(pingT);
+    BP.db.rpc('study_stop').catch(function () {}); msg = 'خلصت الجلسة: ' + mm(secs); setTimeout(load, 800); BP.rerender();
+  };
+  window.addEventListener('beforeunload', function () { if (run) { try { BP.db.rpc('study_stop'); } catch (e) {} } });
+  function boardRows(list, me) {
+    if (!list || !list.length) return '<div class="mut" style="font-size:13px">لسه محدش ذاكر.</div>';
+    return list.map(function (r, i) {
+      var nm = nameOf(r.uid), isMe = r.uid === me;
+      return '<div class="blk" style="align-items:center;' + (isMe ? 'border-inline-start-color:var(--y);background:var(--hl)' : '') + '"><b class="kufi" style="min-width:26px;color:var(--yt)">' + (i + 1) + '</b><div style="flex:1"><b>' + esc(isMe ? 'أنت' : (nm || 'طالب')) + '</b></div><b class="kufi" style="color:var(--yt)">' + mm(r.sec) + '</b></div>';
+    }).join('');
+  }
+  BP.screens.study = function () {
+    var s = st(), me = BP.user.uid, b = board, m = (b && b.me) || { today: 0, week: 0, ptsToday: 0, pts: 0, streak: 0 };
+    var live = (b && b.live) || [], names = live.map(function (x) { return nameOf(x.uid); }).filter(Boolean);
+    var h = '<h2 class="title">غرفة المذاكرة</h2><p class="mut">اضغط ابدأ وذاكر. الوقت بيتحسب على السيرفر وإنت فاتح الصفحة بس، ونقطة كل 10 دقايق (حد أقصى ' + MAXP + ' نقطة في اليوم).</p>';
+    h += '<div class="card"><div class="row" style="text-align:center">' + BP.stat(live.length, 'بيذاكروا دلوقتي', 'var(--yt)') + BP.stat(mm(m.today), 'مذاكرة النهاردة') + BP.stat(m.ptsToday + '/' + MAXP, 'نقاط النهاردة') + '</div>' + (names.length ? '<div class="mut" style="font-size:13px;margin-top:8px;text-align:center">منهم: ' + names.slice(0, 8).map(esc).join('، ') + '</div>' : '') + '</div>';
+    if (run) {
+      h += '<div class="card" style="text-align:center"><div class="mut" style="font-size:13px">' + esc(run.subj) + (run.focus ? ' - وضع التركيز' : '') + '</div><div id="stPhase" class="mut" style="font-size:13px"></div><div id="stTimer" class="kufi" style="font-size:44px;color:var(--yt);line-height:1.3">00:00</div><div id="stWarn" style="font-size:12px;color:var(--red);min-height:16px"></div><button class="btn" onclick="A.stStop()">إنهاء الجلسة</button></div>';
+      setTimeout(paint, 30);
+    } else {
+      if (msg) h += '<div class="hint" style="margin-bottom:10px">' + esc(msg) + '</div>';
+      var subs = ['عام'].concat(BP.subjectNames()), cur = s.subj || 'عام';
+      h += '<div class="card"><b>بتذاكر إيه؟</b><div class="chips" style="margin-top:8px">' + subs.map(function (n) { return '<button class="chip ' + (n === cur ? 'on' : '') + '" onclick="A.stSubj(\'' + n.replace(/'/g, '') + '\')">' + esc(n) + '</button>'; }).join('') + '</div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px"><div><b>وضع التركيز</b><div class="mut" style="font-size:12px">25 دقيقة مذاكرة و5 راحة. الراحة مش بتتحسب.</div></div><button class="chip ' + (s.focus ? 'on' : '') + '" onclick="A.stFocus()">' + (s.focus ? 'شغّال' : 'مقفول') + '</button></div>' +
+        '<button class="btn" style="margin-top:12px;width:100%" onclick="A.stStart()">ابدأ المذاكرة</button></div>';
+    }
+    h += '<div class="card"><div class="row" style="text-align:center">' + BP.stat(m.streak, 'أيام متتالية', 'var(--yt)') + BP.stat(mm(m.week), 'الأسبوع ده') + BP.stat(m.pts, 'إجمالي نقاط المذاكرة') + '</div><div class="mut" style="font-size:12px;margin-top:8px">اليوم بيتحسب في الستريك لو ذاكرت 10 دقايق على الأقل. نقاط المذاكرة منفصلة عن متصدرين النقاط.</div></div>';
+    var lead = b && b.week && b.week[0];
+    if (lead && lead.sec >= 600) {
+      var ln = lead.uid === me ? 'أنت' : (nameOf(lead.uid) || 'طالب مجتهد');
+      h += '<div class="card" style="border-color:var(--y)"><b>لقب الأسبوع: الأكثر مذاكرة</b><div style="margin-top:6px">' + esc(ln) + ' - ' + mm(lead.sec) + '. ' + (lead.uid === me ? 'ما شاء الله، كمّل.' : 'ما شاء الله، ربنا يوفقه ويوفق كل اللي بيذاكر.') + '</div></div>';
+    }
+    h += '<div class="card"><h3>الأكثر مذاكرة الأسبوع ده</h3>' + boardRows(b && b.week, me) + '</div>';
+    h += '<div class="card"><h3>الأكثر مذاكرة النهاردة</h3>' + boardRows(b && b.today, me) + '</div>';
+    h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>اظهر اسمي في غرفة المذاكرة</b><div class="mut" style="font-size:12px">لو قفلته بتظهر في الترتيب كـ"طالب". ممكن تغيره في أي وقت.</div></div><button class="chip ' + (s.pub ? 'on' : '') + '" onclick="A.stPub()">' + (s.pub ? 'شغّال' : 'مقفول') + '</button></div></div>';
+    if (Date.now() - lastFetch > 8000) setTimeout(function () { BP.refresh(['scores']).catch(function () {}); load(); }, 60);
+    return h;
+  };
+  var oldMore = BP.screens.more; BP.screens.more = function () { var h = oldMore(); return h.replace('<h2 class="title">المزيد</h2>', '<h2 class="title">المزيد</h2><button class="opt" onclick="BP.go(\'study\')"><b>غرفة المذاكرة</b></button>'); };
+})(window.BP);
+</script>
 </body>
 
 </html>

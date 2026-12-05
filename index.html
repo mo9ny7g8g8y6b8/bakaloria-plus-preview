@@ -1507,7 +1507,7 @@ window.BP_CONFIG = {
 /* "دخول الإدارة": code entry for students, panel for admins. The owner manages admins by one-time codes. */
 (function (BP) {
   var A = window.A, esc = BP.esc, tab = 'tasks', draft = null, grade = null, libSel = '', msg = '';
-  var TABS = [['tasks', 'المهام'], ['ann', 'الإعلانات'], ['msgs', 'الرسائل'], ['camp', 'المعسكر'], ['exams', 'الامتحانات'], ['grading', 'التصحيح'], ['lib', 'المكتبة'], ['sums', 'الملخصات'], ['words', 'الكلمات'], ['mod', 'المنتدى والحظر'], ['report', 'التقرير'], ['dq', 'سؤال النهاردة'], ['team', 'الإدارة']];
+  var TABS = [['tasks', 'المهام'], ['dash', 'لوحة المتابعة'], ['ann', 'الإعلانات'], ['msgs', 'الرسائل'], ['camp', 'المعسكر'], ['exams', 'الامتحانات'], ['grading', 'التصحيح'], ['lib', 'المكتبة'], ['sums', 'الملخصات'], ['words', 'الكلمات'], ['mod', 'المنتدى والحظر'], ['report', 'التقرير'], ['dq', 'سؤال النهاردة'], ['team', 'الإدارة']];
   function val(id) { var e = BP.$(id); return e ? e.value : ''; }
   function put(c, id, d, owner) { return BP.db.put(c, id, d, owner || BP.user.uid); }
   async function reload(cols) { await BP.refresh(cols); BP.rerender(); }
@@ -1607,6 +1607,32 @@ window.BP_CONFIG = {
     return '<div class="card"><h3>رسالة جوه المنصة</h3><p class="mut">بتوصل للطالب في الرئيسية وفي "الرسائل" من المزيد، ومعاها إشعار لو المنصة مفتوحة. تقدر تبعتها لطالب أو للكل.</p><label class="f">لمين</label><select id="msto"><option value="all">كل الطلاب (' + sc.length + ')</option>' + sc.map(function (r) { return '<option value="' + esc(r.id) + '">' + esc(r.data.name) + '</option>'; }).join('') + '</select><label class="f">العنوان</label><input type="text" id="mst"><label class="f">الرسالة</label><textarea id="msb" rows="4"></textarea><div class="chips" style="margin-top:8px"><button class="chip" onclick="A.msgTpl()">صيغة لطيفة لتذكير بمحاضرة</button></div><div style="margin-top:12px"><button class="btn" onclick="A.msgSend()">ابعت</button> <span id="msm" class="mut"></span></div></div>';
   };
   A.msgTpl = function () { BP.$('mst').value = 'محاضرة مستنياك'; BP.$('msb').value = 'لاحظنا إن في محاضرة لسه ماخلصتهاش. مفيش مشكلة خالص. ابدأ بأي جزء تقدر عليه النهاردة، وكل خطوة بتفرق. لو محتاج مساعدة قولنا.'; };
+  /* admin dashboard: reads the students' own profile records (admin-only read) and shows aggregates */
+  var DASH = null;
+  A.dashLoad = async function () { DASH = { loading: true }; BP.rerender(); try { DASH = { rows: await BP.db.list('profile'), at: Date.now() }; } catch (e) { DASH = { err: true }; } BP.rerender(); };
+  PANELS.dash = function () {
+    if (!DASH) { setTimeout(A.dashLoad, 0); return '<div class="card mut">بيحمّل...</div>'; }
+    if (DASH.loading) return '<div class="card mut">بيحمّل...</div>';
+    if (DASH.err) return '<div class="card mut">حصل خطأ في التحميل.</div><button class="btn sm" onclick="A.dashLoad()">جرّب تاني</button>';
+    var td = BP.dayNo(), names = BP.subjectNames(), ph = DASH.rows.map(function (r) { return r.data || {}; }).filter(function (S) { return S.identDone || S.name; }), nm = {};
+    function lastDay(S) { var m = 0; Object.keys(S.days || {}).forEach(function (d) { if (+d > m) m = +d; }); var c = S.sched || {}; Object.keys(c.last || {}).forEach(function (k) { if (c.last[k] > m) m = c.last[k]; }); return m; }
+    var a1 = 0, a7 = 0, quiet = [];
+    ph.forEach(function (S) { var l = lastDay(S), ago = l ? td - l : 999; if (ago <= 0) a1++; if (ago <= 6) a7++; else quiet.push({ n: S.name || 'بدون اسم', ago: ago }); });
+    var subs = {};
+    ph.forEach(function (S) {
+      var c = S.sched || {}; if (!c.on) return;
+      Object.keys(c.subs || {}).forEach(function (n) {
+        var s = c.subs[n]; if (!s || !(s.upTo > 0)) return; var dn = s.done != null ? s.done : s.upTo - 1, gap = Math.max(s.upTo - dn, 0), lst = (c.last || {})[n], idle = lst ? td - lst : 999;
+        var o = subs[n] = subs[n] || { n: n, st: 0, gap: 0, stuck: {}, ns: 0 }; o.st++; o.gap += gap; if (gap > 0 && idle >= 2) { o.ns++; var k = dn + 1; o.stuck[k] = (o.stuck[k] || 0) + 1; }
+      });
+    });
+    var list = Object.keys(subs).map(function (k) { return subs[k]; });
+    var h = '<div class="card"><div class="row" style="text-align:center">' + BP.stat(ph.length, 'طلبة') + BP.stat(a1, 'نشطين النهاردة', 'var(--grn)') + BP.stat(a7, 'نشطين آخر 7 أيام', 'var(--yt)') + '</div><p class="mut" style="font-size:12px;margin-top:8px">النشاط = فتح المنصة أو إنجاز مهمة في اليوم.</p></div>';
+    h += '<div class="card"><h3>واقفين من 7 أيام أو أكتر</h3>' + (quiet.length ? quiet.sort(function (a, b) { return b.ago - a.ago; }).map(function (q) { return '<div class="blk"><b style="flex:1">' + esc(q.n) + '</b><span class="mut">' + (q.ago > 900 ? 'لسه ماشتغلش' : q.ago + ' يوم') + '</span></div>'; }).join('') : '<div class="mut">مفيش.</div>') + '</div>';
+    h += '<div class="card"><h3>أكتر مادة متأخر فيها الطلبة</h3><p class="mut" style="font-size:12px">عدد المحاضرات المتبقية على الطالب (المفتوح لحد فين ناقص اللي نزّله). من الطلبة اللي ظبّطوا جدولهم بس.</p>' + (list.length ? list.sort(function (a, b) { return b.gap - a.gap; }).map(function (o) { return '<div class="blk"><b style="flex:1">' + esc(o.n) + '</b><span class="mut">' + o.gap + ' محاضرة متأخرة، ' + o.st + ' طالب</span></div>'; }).join('') : '<div class="mut">لسه مفيش طالب ظبّط جدوله.</div>') + '</div>';
+    h += '<div class="card"><h3>المحاضرة اللي الطلبة بيقفوا عندها</h3><p class="mut" style="font-size:12px">المحاضرة الجاية على طلبة ماخلصوش حاجة في المادة من يومين أو أكتر.</p>' + (list.some(function (o) { return o.ns; }) ? list.filter(function (o) { return o.ns; }).map(function (o) { var best = Object.keys(o.stuck).sort(function (a, b) { return o.stuck[b] - o.stuck[a]; })[0]; return '<div class="blk"><b style="flex:1">' + esc(o.n) + '</b><span class="mut">محاضرة ' + best + ' (' + o.stuck[best] + ' طالب) من ' + o.ns + ' واقفين</span></div>'; }).join('') : '<div class="mut">مفيش حد واقف دلوقتي.</div>') + '</div>';
+    return h + '<button class="btn sm ghost" onclick="A.dashLoad()">تحديث</button>';
+  };
   A.msgSend = async function () {
     var to = val('msto'), t = val('mst').trim(), b = val('msb').trim(), m = BP.$('msm'); if (!t || !b) { alert('اكتب العنوان والرسالة'); return; }
     var ids = to === 'all' ? (BP.C.scores || []).map(function (r) { return r.id; }) : [to];

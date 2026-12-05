@@ -733,7 +733,7 @@ window.BP_CONFIG = {
   function taskRow(t, late) {
     var done = !!BP.C.mine[t._id], s = subOf(t.sub), note = '';
     if (t.kind === 'lecture') note = s ? (s.cum ? 'مادة تراكمية: ذاكرها مع اللي قبلها' : 'مادة مش مترابطة: ذاكرها على طول') : '';
-    return '<div class="blk ' + (done ? 'done' : '') + '" style="cursor:pointer" onclick="A.taskTgl(\'' + t._id + '\')"><div style="font-size:22px;min-width:26px">' + (done ? '&#10003;' : '&#9711;') + '</div><div style="flex:1"><b>' + esc(t.title) + '</b><span class="n">' + esc(t.sub || 'عام') + ' - ' + (BP.KIND[t.kind] || 'مهمة') + (late ? (t.kind === 'backlog' ? ' - تراكم من ' + BP.dateLabel(t.day) : ' - فاتت من ' + BP.dateLabel(t.day)) : '') + (t.mins ? ' - ' + t.mins + ' دقيقة' : '') + (t.due ? ' - ميعاده ' + BP.dateLabel(t.due) : '') + (t.pts ? ' - ' + t.pts + ' نقاط' : ' - 5 نقاط') + '</span>' + (t.note ? '<span class="n" style="display:block">' + esc(t.note) + '</span>' : '') + (note ? '<span class="n" style="display:block;color:var(--yt)">' + note + '</span>' : '') + '</div></div>';
+    return '<div class="blk ' + (done ? 'done' : '') + '" style="cursor:pointer" onclick="A.taskTgl(\'' + t._id + '\')"><div style="font-size:22px;min-width:26px">' + (done ? '&#10003;' : '&#9711;') + '</div><div style="flex:1"><b>' + esc(t.title) + '</b><span class="n">' + esc(t.sub || 'عام') + ' - ' + (BP.KIND[t.kind] || 'مهمة') + (late ? (t.kind === 'backlog' ? ' - تراكم من ' + BP.dateLabel(t.day) : ' - فاتت من ' + BP.dateLabel(t.day)) : '') + (t.mins ? ' - ' + t.mins + ' دقيقة' : '') + (t.due ? ' - ميعاده ' + BP.dateLabel(t.due) : '') + (t.pts ? ' - ' + t.pts + ' نقاط' : ' - 5 نقاط') + '</span>' + (BP.lecRange(t) ? '<span class="n" style="display:block;color:var(--yt)">' + esc(BP.lecRange(t)) + '</span>' : '') + (t.note ? '<span class="n" style="display:block">' + esc(t.note) + '</span>' : '') + (note ? '<span class="n" style="display:block;color:var(--yt)">' + note + '</span>' : '') + '</div></div>';
   }
 
   /* ---- own homework with student deadlines ---- */
@@ -1063,9 +1063,15 @@ window.BP_CONFIG = {
     var m = String(url || '').match(/(?:youtube\.com\/watch\?(?:.*&)?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([\w-]{6,})/);
     return m ? m[1] : '';
   };
+  BP.lecRange = function (o) {
+    o = o || {}; var f = +o.lf || 0, t = +o.lt || 0, p = String(o.lp || '').trim(), x = '';
+    if (f && t && t !== f) x = 'من محاضرة ' + f + ' لحد محاضرة ' + t; else if (f || t) x = 'محاضرة ' + (f || t) + (p ? '' : ' كاملة');
+    if (p) x += (x ? ' (جزء: ' + p + ')' : 'جزء: ' + p);
+    return x;
+  };
   function review(r) {
-    var v = BP.embed(r.video), yt = BP.ytId(r.video);
-    return '<div class="card"><h3>' + esc(r.title) + '</h3>' + (v ? '<div class="player">' + v + '</div>' : (r.video ? '<a class="btn sm ghost" href="' + esc(r.video) + '" target="_blank" rel="noopener noreferrer">افتح الفيديو</a>' : '')) +
+    var v = BP.embed(r.video), yt = BP.ytId(r.video), lr = BP.lecRange(r);
+    return '<div class="card"><h3>' + esc(r.title) + '</h3>' + (lr ? '<div class="tag y" style="margin-bottom:8px;display:inline-block">' + esc(lr) + '</div>' : '') + (v ? '<div class="player">' + v + '</div>' : (r.video ? '<a class="btn sm ghost" href="' + esc(r.video) + '" target="_blank" rel="noopener noreferrer">افتح الفيديو</a>' : '')) +
       (yt ? '<div style="margin-top:8px"><a class="btn sm ghost" href="https://www.youtube.com/watch?v=' + yt + '" target="_blank" rel="noopener noreferrer">افتح على يوتيوب</a></div>' : '') +
       (r.pdf ? '<div style="margin-top:8px"><a class="btn sm" href="' + esc(r.pdf) + '" target="_blank" rel="noopener noreferrer">فتح الـ PDF</a></div>' : '') + '</div>';
   }
@@ -1534,14 +1540,14 @@ window.BP_CONFIG = {
   PANELS.tasks = function () {
     var td = BP.dayNo(), list = BP.rows('daily_tasks').sort(function (a, b) { return b.day - a.day; }).slice(0, 60);
     var h = '<div class="card"><h3>نزّل مهمة</h3><label class="f">المادة</label>' + subSelect('tsub') + '<label class="f">النوع</label><select id="tkind"><option value="lecture">محاضرة جديدة</option><option value="homework">واجب</option><option value="task">مهمة</option><option value="review">مراجعة</option><option value="backlog">تراكم</option></select>' +
-      '<label class="f">العنوان</label><input type="text" id="ttl" placeholder="مثال: الدرس الثالث"><label class="f">اليوم</label><input type="date" id="tday" value="' + BP.isoFromDay(td) + '"><label class="f">المدة بالدقايق (اختياري)</label><input type="number" id="tmin" min="1" max="600" inputmode="numeric" placeholder="مثال: 60"><label class="f">ميعاد التسليم (اختياري)</label><input type="date" id="tdue"><label class="f">ملاحظة (اختياري)</label><input type="text" id="tnote"><label class="f">النقاط</label><input type="number" id="tpts" value="5" min="1" max="100"><div style="margin-top:12px"><button class="btn" onclick="A.taskAdd()">نزّل</button></div></div>';
-    h += '<h3 class="kufi" style="margin:10px 0">اللي نزل</h3>' + (list.length ? list.map(function (t) { var n = BP.rows('completions').filter(function (c) { return c.task === t._id; }).length; return '<div class="blk"><div style="flex:1"><b>' + esc(t.title) + '</b><span class="n">' + esc(t.sub) + ' - ' + (BP.KIND[t.kind] || '') + ' - ' + BP.dateLabel(t.day) + ' - ' + n + ' خلّصوها</span></div><button class="chip" onclick="A.del(\'daily_tasks\',\'' + t._id + '\')">مسح</button></div>'; }).join('') : '<div class="mut">لسه مفيش.</div>');
+      '<label class="f">العنوان</label><input type="text" id="ttl" placeholder="مثال: الدرس الثالث"><label class="f">اليوم</label><input type="date" id="tday" value="' + BP.isoFromDay(td) + '"><label class="f">المدة بالدقايق (اختياري)</label><input type="number" id="tmin" min="1" max="600" inputmode="numeric" placeholder="مثال: 60"><label class="f">ميعاد التسليم (اختياري)</label><input type="date" id="tdue"><label class="f">نطاق المحاضرات (اختياري)</label><div style="display:flex;gap:8px"><input type="number" id="tlf" min="1" max="999" inputmode="numeric" placeholder="من محاضرة"><input type="number" id="tlt" min="1" max="999" inputmode="numeric" placeholder="لحد محاضرة"></div><input type="text" id="tlp" placeholder="جزء من محاضرة (اختياري) مثال: النص الأول" style="margin-top:6px"><label class="f">ملاحظة (اختياري)</label><input type="text" id="tnote"><label class="f">النقاط</label><input type="number" id="tpts" value="5" min="1" max="100"><div style="margin-top:12px"><button class="btn" onclick="A.taskAdd()">نزّل</button></div></div>';
+    h += '<h3 class="kufi" style="margin:10px 0">اللي نزل</h3>' + (list.length ? list.map(function (t) { var n = BP.rows('completions').filter(function (c) { return c.task === t._id; }).length; return '<div class="blk"><div style="flex:1"><b>' + esc(t.title) + '</b><span class="n">' + esc(t.sub) + ' - ' + (BP.KIND[t.kind] || '') + ' - ' + BP.dateLabel(t.day) + (BP.lecRange(t) ? ' - ' + BP.lecRange(t) : '') + ' - ' + n + ' خلّصوها</span></div><button class="chip" onclick="A.del(\'daily_tasks\',\'' + t._id + '\')">مسح</button></div>'; }).join('') : '<div class="mut">لسه مفيش.</div>');
     return h;
   };
   A.taskAdd = async function () {
     var t = val('ttl').trim(); if (!t) { alert('اكتب العنوان'); return; }
     var p = Math.max(1, Math.min(100, Math.round(+val('tpts') || 5)));
-    await put('daily_tasks', BP.uid('tk'), { sub: val('tsub'), kind: val('tkind'), title: t, day: BP.dayFromIso(val('tday')), note: val('tnote').trim(), pts: p, mins: Math.max(0, Math.min(600, Math.round(+val('tmin') || 0))), due: val('tdue') ? BP.dayFromIso(val('tdue')) : 0, ts: Date.now() });
+    await put('daily_tasks', BP.uid('tk'), { sub: val('tsub'), kind: val('tkind'), title: t, day: BP.dayFromIso(val('tday')), note: val('tnote').trim(), lf: Math.max(0, Math.min(999, Math.round(+val('tlf') || 0))), lt: Math.max(0, Math.min(999, Math.round(+val('tlt') || 0))), lp: val('tlp').trim(), pts: p, mins: Math.max(0, Math.min(600, Math.round(+val('tmin') || 0))), due: val('tdue') ? BP.dayFromIso(val('tdue')) : 0, ts: Date.now() });
     await reload(['daily_tasks']);
   };
   A.del = async function (col, id) { if (!confirm('تمسح؟')) return; await BP.db.del(col, id); await reload([col]); };
@@ -1769,7 +1775,8 @@ window.BP_CONFIG = {
   PANELS.lib = function () {
     var nodes = BP.rows('lib_nodes'), br = BP.libBranches(), subs = nodes.filter(function (n) { return n.type === 'subject'; });
     var h = '<div class="card"><h3>ضيف مادة</h3><label class="f">النظام / المسار</label><select id="lbr">' + br.map(function (b) { return '<option value="' + b.id + '">' + esc(b.n) + '</option>'; }).join('') + '</select><label class="f">اسم المادة</label><input type="text" id="lsn"><div style="margin-top:12px"><button class="btn sm" onclick="A.libSub()">ضيف</button></div></div>';
-    h += '<div class="card"><h3>ضيف مراجعة</h3><label class="f">المادة</label><select id="lpar">' + subs.map(function (s) { return '<option value="' + s._id + '">' + esc(BP.libLabel(s.parent) + ' - ' + s.title) + '</option>'; }).join('') + '</select><label class="f">العنوان</label><input type="text" id="lrt"><label class="f">لينك الفيديو (يوتيوب أو درايف أو mp4)</label><input type="url" id="lrv" dir="ltr" placeholder="https://"><label class="f">PDF (ارفع ملف)</label><input type="file" id="lrf" accept="application/pdf"><label class="f">أو لينك PDF</label><input type="url" id="lrp" dir="ltr" placeholder="https://"><div style="margin-top:12px"><button class="btn sm" onclick="A.libRev()">ضيف</button> <span id="lbusy" class="mut"></span></div></div>';
+    h += '<div class="card"><h3>ضيف مراجعة</h3><label class="f">المادة</label><select id="lpar">' + subs.map(function (s) { return '<option value="' + s._id + '">' + esc(BP.libLabel(s.parent) + ' - ' + s.title) + '</option>'; }).join('') + '</select><label class="f">العنوان</label><input type="text" id="lrt"><label class="f">نطاق المحاضرات (اختياري)</label><div style="display:flex;gap:8px"><input type="number" id="lrLf" min="1" max="999" inputmode="numeric" placeholder="من محاضرة"><input type="number" id="lrLt" min="1" max="999" inputmode="numeric" placeholder="لحد محاضرة"></div><input type="text" id="lrLp" placeholder="جزء من محاضرة (اختياري)" style="margin-top:6px"><label class="f">لينك الفيديو (يوتيوب أو درايف أو mp4)</label><input type="url" id="lrv" dir="ltr" placeholder="https://"><label class="f">PDF (ارفع ملف)</label><input type="file" id="lrf" accept="application/pdf"><label class="f">أو لينك PDF</label><input type="url" id="lrp" dir="ltr" placeholder="https://"><div style="margin-top:12px"><button class="btn sm" onclick="A.libRev()">ضيف</button> <span id="lbusy" class="mut"></span></div></div>';
+    h += '<div class="card"><h3>نطاق المحاضرات للمراجعات</h3><p class="mut">اختار المادة وحدد كل مراجعة بتغطي أنهي محاضرات (من رقم لحد رقم، أو محاضرة واحدة، أو جزء منها). بيظهر للطالب في المراجعة وفي المهمة.</p><label class="f">المادة</label><select id="lrgS" onchange="A.lrgPick()"><option value="">اختار المادة</option>' + subs.map(function (s) { return '<option value="' + s._id + '">' + esc(BP.libLabel(s.parent) + ' - ' + s.title) + '</option>'; }).join('') + '</select><div id="lrgL"></div></div>';
     h += '<div class="card"><h3>ضيف مدرس وفيديوهاته</h3><p class="mut">الفيديوهات بتظهر جوه المنصة. العربي والتاريخ والإنجليزي لكل الطلاب، والباقي لطلاب التخصص بس.</p><label class="f">المادة</label><select id="ltS">' + (BP.ALL_SUBJECTS || []).map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select><label class="f">اسم المدرس</label><input type="text" id="ltT" placeholder="مثال: مستر أحمد عادل"><label class="f">القسم</label><input type="text" id="ltC" list="ltCl" placeholder="مراجعات"><datalist id="ltCl"><option value="مراجعات"><option value="ملخصات الدروس"><option value="حل التقييمات"><option value="محاضرات"></datalist><label class="f">لينكات يوتيوب (لينك في كل سطر، ولو عايز عنوان اكتبه قبل اللينك: عنوان | لينك)</label><textarea id="ltL" dir="ltr" rows="6" placeholder="https://www.youtube.com/watch?v=..."></textarea><div style="margin-top:12px"><button class="btn sm" onclick="A.libTeach()">ضيف</button> <span id="ltB" class="mut"></span></div></div>';
     br.forEach(function (b) {
       var ss = subs.filter(function (s) { return s.parent === b.id; });
@@ -1826,7 +1833,25 @@ window.BP_CONFIG = {
     if (!video && !pdf && !f) { alert('ضيف فيديو أو PDF'); return; }
     try { if (f) { busy.textContent = 'بيرفع الملف...'; pdf = await BP.db.upload('lib/' + Date.now() + '-' + f.name.replace(/[^\w.\-]+/g, '_'), f); } }
     catch (e) { alert(e.message); busy.textContent = ''; return; }
-    await put('lib_nodes', BP.uid('lr'), { parent: par, type: 'review', title: t, video: video, pdf: pdf, ts: Date.now() }); await reload(['lib_nodes']);
+    await put('lib_nodes', BP.uid('lr'), { parent: par, type: 'review', title: t, video: video, pdf: pdf, lf: Math.max(0, Math.min(999, Math.round(+val('lrLf') || 0))), lt: Math.max(0, Math.min(999, Math.round(+val('lrLt') || 0))), lp: val('lrLp').trim(), ts: Date.now() }); await reload(['lib_nodes']);
+  };
+  A.lrgPick = function () {
+    var par = val('lrgS'), box = BP.$('lrgL'); if (!box) return; if (!par) { box.innerHTML = ''; return; }
+    var rv = BP.rows('lib_nodes').filter(function (n) { return n.parent === par && n.type === 'review'; });
+    if (!rv.length) { box.innerHTML = '<div class="mut" style="margin-top:8px">مفيش مراجعات.</div>'; return; }
+    box.innerHTML = rv.map(function (r, i) {
+      return '<div class="blk" style="flex-direction:column;align-items:stretch;gap:6px"><b style="font-size:14px">' + esc(r.title) + '</b><span class="n">' + esc((r.teacher ? r.teacher + ' - ' : '') + (r.section || '')) + (BP.lecRange(r) ? ' - الحالي: ' + esc(BP.lecRange(r)) : '') + '</span>' +
+        '<div style="display:flex;gap:6px"><input type="number" id="lg_f' + i + '" min="1" max="999" inputmode="numeric" placeholder="من" value="' + (r.lf || '') + '"><input type="number" id="lg_t' + i + '" min="1" max="999" inputmode="numeric" placeholder="لحد" value="' + (r.lt || '') + '"><input type="text" id="lg_p' + i + '" placeholder="جزء (اختياري)" value="' + esc(r.lp || '') + '"></div>' +
+        '<div><button class="btn sm" onclick="A.lrgSave(\'' + r._id + '\',' + i + ')">حفظ</button> <span id="lg_m' + i + '" class="mut"></span></div></div>';
+    }).join('');
+  };
+  A.lrgSave = async function (id, i) {
+    var f = Math.max(0, Math.min(999, Math.round(+val('lg_f' + i) || 0))), t = Math.max(0, Math.min(999, Math.round(+val('lg_t' + i) || 0))), p = val('lg_p' + i).trim();
+    if (f && t && t < f) { alert('الرقم التاني لازم يبقى أكبر من الأول أو يساويه'); return; }
+    var all = BP.rows('lib_nodes'), me = all.find(function (n) { return n._id === id; }); if (!me) return;
+    var same = all.filter(function (n) { return n._id === id || (n.type === 'review' && me.video && n.video === me.video && n.teacher === me.teacher); });
+    for (var k = 0; k < same.length; k++) { var d = Object.assign({}, same[k]); var oid = d._id, ow = d._owner; delete d._id; delete d._owner; d.lf = f; d.lt = t; d.lp = p; await BP.db.put('lib_nodes', oid, d, ow || BP.user.uid); }
+    var par0 = val('lrgS'); await reload(['lib_nodes']); var sel = BP.$('lrgS'); if (sel) { sel.value = par0; A.lrgPick(); } var m = BP.$('lg_m' + i); if (m) m.textContent = 'اتحفظ';
   };
   A.libDel = async function (id) {
     if (!confirm('تمسح المراجعة؟')) return;
@@ -2728,39 +2753,49 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   var A = window.A, esc = BP.esc, PTS = 3, draft = null;
   function sc() { var S = BP.S; if (!S.sched) S.sched = {}; var c = S.sched; if (!c.subs) c.subs = {}; if (!c.marks) c.marks = {}; if (!c.miss) c.miss = {}; if (!c.late) c.late = {}; if (!c.log) c.log = {}; return c; }
   function names() { return BP.subjectNames(); }
-  function cfg(n) { var s = sc().subs[n]; return s || { open: false, upTo: 0, rel: 0, lec: [], hw: [] }; }
+  function cfg(n) { var s = sc().subs[n]; return s || { open: false, upTo: 0, rel: 0, done: 0, lec: [], hw: [] }; }
   function allOpen(n) { var s = cfg(n); return !!s.open && !(s.upTo > 0); }
   function lecToday(n, d) { var s = cfg(n); return s.lec.indexOf(BP.dow(d)) >= 0; }
+  /* lectures released so far: the number the student gave on the setup day, plus one for every new-lecture day since */
+  function relNow(n) {
+    var s = cfg(n); if (!(s.rel > 0)) return 0; var td = BP.dayNo(), k = s.rel, from = Math.max((s.relDay == null ? td : s.relDay) + 1, td - 400);
+    for (var d = from; d <= td; d++) if (s.lec.indexOf(BP.dow(d)) >= 0) k++;
+    return k;
+  }
   function hwOn(n, d) { return cfg(n).hw.indexOf(BP.dow(d)) >= 0; }
   function rollover() {
     var c = sc(), td = BP.dayNo(); if (!c.on) return; if (c.proc == null) { c.proc = td - 1; return; }
     var from = Math.max(c.proc + 1, td - 60); if (from > td - 1) return;
     for (var d = from; d <= td - 1; d++) names().forEach(function (n) {
-      if (lecToday(n, d) && !allOpen(n) && !c.marks['n' + d + n]) c.miss[n] = (c.miss[n] || 0) + 1;
       if (hwOn(n, d) && !c.marks['h' + d + n]) c.late[n] = d;
     });
     c.proc = td - 1; BP.save();
   }
   function mk() {
     var c = sc(), td = BP.dayNo(), t = [];
-    names().forEach(function (n) { if (lecToday(n, td)) t.push({ id: 'n' + n, k: 'new', s: n, d: c.marks['n' + td + n] ? 1 : 0 }); });
+    names().forEach(function (n) {
+      var s = cfg(n), dt = c.doneToday && c.doneToday.day === td ? c.doneToday.ids : {};
+      if (s.rel > 0) {
+        if (dt['x' + n]) t.push({ id: 'x' + n, k: 'next', s: n, no: dt['x' + n], d: 1 });
+        else { var no = (s.done || 0) + 1; if (no <= relNow(n)) t.push({ id: 'x' + n, k: 'next', s: n, no: no, d: 0 }); }
+      } else if (lecToday(n, td)) t.push({ id: 'n' + n, k: 'new', s: n, d: c.marks['n' + td + n] ? 1 : 0 });
+    });
     names().forEach(function (n) { if (hwOn(n, td)) t.push({ id: 'h' + n, k: 'hw', s: n, d: c.marks['h' + td + n] ? 1 : 0 }); else if (c.late[n]) t.push({ id: 'l' + n, k: 'late', s: n, d: 0 }); });
-    names().forEach(function (n) { if (c.miss[n]) t.push({ id: 'm' + n, k: 'miss', s: n, n: c.miss[n], d: 0 }); });
     return t;
   }
-  function plan() { var c = sc(); if (!c.on) return []; rollover(); var p = mk(), td = BP.dayNo(); (c.doneToday = c.doneToday || {}); if (c.doneToday.day !== td) c.doneToday = { day: td, ids: {} }; p.forEach(function (x) { if (c.doneToday.ids[x.id]) x.d = 1; }); return p; }
+  function plan() { var c = sc(); if (!c.on) return []; rollover(); var td = BP.dayNo(); (c.doneToday = c.doneToday || {}); if (c.doneToday.day !== td) c.doneToday = { day: td, ids: {} }; var p = mk(); p.forEach(function (x) { if (c.doneToday.ids[x.id]) x.d = 1; }); return p; }
   function title(t) {
-    return t.k === 'new' ? 'ذاكر المحاضرة الجديدة في ' + t.s : t.k === 'hw' ? 'سلّم واجب ' + t.s : t.k === 'late' ? 'واجب ' + t.s + ' لسه ماتسلمش' : 'كمّل ' + (t.n === 1 ? 'محاضرة' : t.n === 2 ? 'محاضرتين' : t.n + (t.n <= 10 ? ' محاضرات' : ' محاضرة')) + ' فاتت في ' + t.s;
+    return t.k === 'next' ? 'ذاكر المحاضرة رقم ' + t.no + ' في ' + t.s : t.k === 'new' ? 'ذاكر المحاضرة الجديدة في ' + t.s : t.k === 'hw' ? 'سلّم واجب ' + t.s : t.k === 'late' ? 'واجب ' + t.s + ' لسه ماتسلمش' : 'كمّل ' + (t.n === 1 ? 'محاضرة' : t.n === 2 ? 'محاضرتين' : t.n + (t.n <= 10 ? ' محاضرات' : ' محاضرة')) + ' فاتت في ' + t.s;
   }
   A.sdTask = function (id) {
     var c = sc(), td = BP.dayNo(), t = plan().find(function (x) { return x.id === id; }); if (!t) return; var dt = c.doneToday;
     if (!t.d) {
       dt.ids[id] = 1;
-      if (t.k === 'new') c.marks['n' + td + t.s] = 1; else if (t.k === 'hw') c.marks['h' + td + t.s] = 1; else if (t.k === 'late') { dt.ids[id] = c.late[t.s]; delete c.late[t.s]; } else { dt.ids[id] = c.miss[t.s]; delete c.miss[t.s]; }
+      if (t.k === 'next') { dt.ids[id] = t.no; var sx = sc().subs[t.s]; if (sx) sx.done = t.no; } else if (t.k === 'new') c.marks['n' + td + t.s] = 1; else if (t.k === 'hw') c.marks['h' + td + t.s] = 1; else if (t.k === 'late') { dt.ids[id] = c.late[t.s]; delete c.late[t.s]; } else { dt.ids[id] = c.miss[t.s]; delete c.miss[t.s]; }
       c.log[td] = (c.log[td] || 0) + 1; BP.touch();
     } else {
       var v = dt.ids[id]; delete dt.ids[id];
-      if (t.k === 'new') delete c.marks['n' + td + t.s]; else if (t.k === 'hw') delete c.marks['h' + td + t.s]; else if (t.k === 'late') c.late[t.s] = v; else c.miss[t.s] = v;
+      if (t.k === 'next') { var sy = sc().subs[t.s]; if (sy) sy.done = Math.max(0, v - 1); } else if (t.k === 'new') delete c.marks['n' + td + t.s]; else if (t.k === 'hw') delete c.marks['h' + td + t.s]; else if (t.k === 'late') c.late[t.s] = v; else c.miss[t.s] = v;
       c.log[td] = Math.max(0, (c.log[td] || 0) - 1);
     }
     BP.save(); BP.rerender();
@@ -2789,19 +2824,19 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   };
   /* setup screen */
   function dayChips(n, key, sel) { return '<div class="chips" style="margin-top:6px">' + BP.DAYS.map(function (d, i) { return '<button class="chip ' + (sel.indexOf(i) >= 0 ? 'on' : '') + '" onclick="A.sdTog(\'' + n + '\',\'' + key + '\',' + i + ')">' + d + '</button>'; }).join('') + '</div>'; }
-  function getDraft() { if (!draft) { draft = {}; names().forEach(function (n) { var s = cfg(n); draft[n] = { open: !!s.open, upTo: s.upTo > 0 ? s.upTo : 0, rel: s.rel > 0 ? s.rel : 0, lec: s.lec.slice(), hw: s.hw.slice() }; }); } return draft; }
+  function getDraft() { if (!draft) { draft = {}; names().forEach(function (n) { var s = cfg(n); draft[n] = { open: !!s.open, upTo: s.upTo > 0 ? s.upTo : 0, rel: s.rel > 0 ? s.rel : 0, done: s.done > 0 ? s.done : 0, lec: s.lec.slice(), hw: s.hw.slice() }; }); } return draft; }
   A.sdTog = function (n, key, i) { var s = getDraft()[n], a = s[key], k = a.indexOf(i); if (k >= 0) a.splice(k, 1); else a.push(i); BP.rerender(); };
   A.sdOpen = function (n) { var s = getDraft()[n]; s.open = !s.open; BP.rerender(); };
   function num(v) { var x = parseInt(String(v).replace(/[^0-9]/g, ''), 10); return x > 0 ? Math.min(x, 999) : 0; }
-  function warnTxt(s) { return s.open && s.upTo > 0 && s.rel > 0 && s.upTo > s.rel ? 'الرقم أكبر من عدد المحاضرات النازلة (' + s.rel + '). هيتحفظ ' + s.rel + '.' : ''; }
+  function warnTxt(s) { return s.open && s.upTo > 0 && s.rel > 0 && s.upTo > s.rel ? 'الرقم أكبر من عدد المحاضرات النازلة (' + s.rel + '). هيتحفظ ' + s.rel + '.' : (s.rel > 0 && s.done > s.rel ? 'اللي خلصته أكبر من النازل (' + s.rel + '). هيتحفظ ' + s.rel + '.' : ''); }
   function warnSet(n) { var e = document.getElementById('sdw' + names().indexOf(n)); if (e) e.textContent = warnTxt(getDraft()[n]); }
   A.sdUp = function (n, v) { getDraft()[n].upTo = num(v); warnSet(n); };
   A.sdRel = function (n, v) { getDraft()[n].rel = num(v); warnSet(n); };
+  A.sdDone = function (n, v) { getDraft()[n].done = num(v); warnSet(n); };
   A.sdSave = function () {
     var c = sc(), d = getDraft(); Object.keys(d).forEach(function (n) {
-      var o = cfg(n), x = d[n], rel = x.rel > 0 ? x.rel : 0, up = x.open && x.upTo > 0 ? x.upTo : 0; if (rel && up > rel) up = rel;
-      c.subs[n] = { open: x.open, upTo: up, rel: rel, lec: x.lec.slice().sort(), hw: x.hw.slice().sort() };
-      if (x.open && up > 0 && rel > 0 && (o.rel !== rel || o.upTo !== up)) { if (rel > up) c.miss[n] = rel - up; else delete c.miss[n]; }
+      var o = cfg(n), x = d[n], rel = x.rel > 0 ? x.rel : 0, up = x.open && x.upTo > 0 ? x.upTo : 0, dn = x.done > 0 ? x.done : 0; if (rel && up > rel) up = rel; if (rel && dn > rel) dn = rel;
+      c.subs[n] = { open: x.open, upTo: up, rel: rel, done: dn, relDay: (rel && o.rel === rel && o.relDay != null) ? o.relDay : BP.dayNo(), lec: x.lec.slice().sort(), hw: x.hw.slice().sort() };
     });
     if (!c.on) { c.on = 1; c.start = BP.dayNo(); c.proc = BP.dayNo() - 1; } c.seen = 1; draft = null; BP.save(); BP.go('home'); BP.rerender();
   };
@@ -2811,7 +2846,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     h += names().map(function (n) {
       var s = d[n];
       return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>' + esc(n) + (((BP.S.subjects || []).find(function (x) { return x.n === n; }) || {}).teacher ? ' <span class="mut" style="font-size:12px;font-weight:400">(' + esc(BP.S.subjects.find(function (x) { return x.n === n; }).teacher) + ')</span>' : '') + '</b><button class="chip ' + (s.open ? 'on' : '') + '" onclick="A.sdOpen(\'' + n + '\')">المحاضرات مفتوحة</button></div>' +
-        '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span class="mut" style="font-size:12px">نزل كام محاضرة لحد دلوقتي</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.rel > 0 ? s.rel : '') + '" placeholder="مش عارف" oninput="A.sdRel(\'' + n + '\',this.value)" style="width:80px;text-align:center"></div>' + (s.open ? '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span class="mut" style="font-size:12px">مفتوحة لحد المحاضرة رقم</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.upTo > 0 ? s.upTo : '') + '" placeholder="كلها" oninput="A.sdUp(\'' + n + '\',this.value)" style="width:80px;text-align:center"></div><div class="mut" style="font-size:12px;margin-top:4px">سيبها فاضية لو كل المحاضرات مفتوحة. اللي نزل بعد الرقم بيتعامل كجديد.</div>' : '') + '<div id="sdw' + names().indexOf(n) + '" style="font-size:12px;margin-top:4px;color:var(--yt)">' + warnTxt(s) + '</div>' + '<div class="mut" style="font-size:12px;margin-top:8px">المحاضرة الجديدة بتنزل يوم</div>' + dayChips(n, 'lec', s.lec) +
+        '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span class="mut" style="font-size:12px">نزل كام محاضرة لحد دلوقتي</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.rel > 0 ? s.rel : '') + '" placeholder="مش عارف" oninput="A.sdRel(\'' + n + '\',this.value)" style="width:80px;text-align:center"></div><div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span class="mut" style="font-size:12px">خلصت كام محاضرة</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.done > 0 ? s.done : '') + '" placeholder="0" oninput="A.sdDone(\'' + n + '\',this.value)" style="width:80px;text-align:center"></div>' + (s.open ? '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span class="mut" style="font-size:12px">مفتوحة لحد المحاضرة رقم</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.upTo > 0 ? s.upTo : '') + '" placeholder="كلها" oninput="A.sdUp(\'' + n + '\',this.value)" style="width:80px;text-align:center"></div><div class="mut" style="font-size:12px;margin-top:4px">سيبها فاضية لو كل المحاضرات مفتوحة. اللي نزل بعد الرقم بيتعامل كجديد.</div>' : '') + '<div id="sdw' + names().indexOf(n) + '" style="font-size:12px;margin-top:4px;color:var(--yt)">' + warnTxt(s) + '</div>' + '<div class="mut" style="font-size:12px;margin-top:8px">المحاضرة الجديدة بتنزل يوم</div>' + dayChips(n, 'lec', s.lec) +
         '<div class="mut" style="font-size:12px;margin-top:8px">الواجب بيتسلم يوم</div>' + dayChips(n, 'hw', s.hw) + '</div>';
     }).join('');
     return h + '<div style="display:flex;gap:8px;margin-top:6px"><button class="btn" onclick="A.sdSave()">حفظ</button><button class="btn ghost" onclick="A.sdLater()">' + (c.on ? 'رجوع' : 'بعدين') + '</button></div>';
@@ -2852,8 +2887,9 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
 /* "غرفة المذاكرة": a shared study room. Time is counted on the server from active heartbeats only; names show only for students who opted in */
 (function (BP) {
   var A = window.A, esc = BP.esc, MAXP = 12, run = null, board = null, tick = null, pollT = null, lastFetch = 0, busy = false, msg = '';
-  function st() { var S = BP.S; if (!S.study) S.study = { pub: false, subj: '', focus: false }; return S.study; }
+  function st() { var S = BP.S; if (!S.study) S.study = { pub: false, subj: '', focus: false }; if (!S.study.log) S.study.log = {}; return S.study; }
   BP.studyPub = function () { return st().pub ? { stdPub: true } : {}; };
+  function nextLec(n) { try { var x = ((BP.S.sched || {}).subs || {})[n]; return x && x.rel > 0 ? (x.done || 0) + 1 : 0; } catch (e) { return 0; } }
   function mm(sec) { sec = Math.max(0, Math.round(sec)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return h ? h + ' س ' + m + ' د' : m + ' د'; }
   function clock(sec) { sec = Math.max(0, Math.round(sec)); return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); }
   function nameOf(uid) { var r = (BP.C.scores || []).find(function (x) { return x.id === uid; }); return r && r.data && r.data.stdPub ? (r.data.name || 'طالب') : null; }
@@ -2865,7 +2901,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   async function ping() {
     if (!run || run.phase !== 'work') return;
     if (document.visibilityState !== 'visible') return;
-    try { await BP.db.rpc('study_ping', { s: run.subj }); } catch (e) { console.error(e); }
+    try { await BP.db.rpc('study_ping', run.lec > 0 ? { s: run.subj, l: run.lec } : { s: run.subj }); } catch (e) { console.error(e); }
   }
   function paint() {
     var t = document.getElementById('stTimer'); if (!t || !run) return;
@@ -2878,16 +2914,26 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   }
   function phaseNext() {
     if (!run) return; var now = Date.now();
-    if (run.phase === 'work') { run.phase = 'rest'; run.end = now + 5 * 60000; BP.db.rpc('study_stop').catch(function () {}); }
+    if (run.phase === 'work') { pend = { subj: run.subj, lec: run.lec, min: 25 }; rate = 0; run.phase = 'rest'; run.end = now + 5 * 60000; BP.db.rpc('study_stop').catch(function () {}); }
     else { run.phase = 'work'; run.cycle++; run.end = now + 25 * 60000; ping(); }
     try { if (navigator.vibrate) navigator.vibrate(200); } catch (e) {}
     BP.rerender();
   }
-  A.stSubj = function (n) { st().subj = n; BP.save(); BP.rerender(); };
+  A.stSubj = function (n) { var s = st(); s.subj = n; s.lec = nextLec(n) || 0; BP.save(); BP.rerender(); };
+  A.stLec = function (v) { st().lec = Math.max(0, Math.min(999, parseInt(String(v).replace(/[^0-9]/g, ''), 10) || 0)); BP.save(); };
+  var pend = null, rate = 0;
+  A.stRate = function (i) { rate = i; BP.rerender(); };
+  A.stAnsSave = function () {
+    if (!pend) return; var s = st(), d = BP.dayNo(), n = ((document.getElementById('stNote') || {}).value || '').trim().slice(0, 300);
+    (s.log[d] = s.log[d] || []).push({ subj: pend.subj, lec: pend.lec, min: pend.min, rate: rate || 0, note: n, ts: Date.now() });
+    var ks = Object.keys(s.log).sort(); while (ks.length > 30) delete s.log[ks.shift()];
+    pend = null; rate = 0; BP.save(); BP.rerender();
+  };
+  A.stAnsSkip = function () { pend = null; rate = 0; BP.rerender(); };
   A.stFocus = function () { st().focus = !st().focus; BP.save(); BP.rerender(); };
   A.stPub = function () { st().pub = !st().pub; BP.save(); BP.rerender(); };
   A.stStart = function () {
-    var s = st(); run = { t0: Date.now(), subj: s.subj || 'عام', focus: !!s.focus, phase: 'work', cycle: 1, end: Date.now() + 25 * 60000 };
+    var s = st(); run = { t0: Date.now(), lec: s.lec > 0 ? s.lec : 0, subj: s.subj || 'عام', focus: !!s.focus, phase: 'work', cycle: 1, end: Date.now() + 25 * 60000 };
     ping(); clearInterval(tick); clearInterval(pollT);
     tick = setInterval(function () { if (!run) return; paint(); }, 1000);
     pollT = setInterval(function () { if (Date.now() - lastFetch > 25000) load(); }, 30000);
@@ -2912,16 +2958,21 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     var live = (b && b.live) || [], names = live.map(function (x) { return nameOf(x.uid); }).filter(Boolean);
     var h = '<h2 class="title">غرفة المذاكرة</h2><p class="mut">اضغط ابدأ وذاكر. الوقت بيتحسب على السيرفر وإنت فاتح الصفحة بس، ونقطة كل 10 دقايق (حد أقصى ' + MAXP + ' نقطة في اليوم).</p>';
     h += '<div class="card"><div class="row" style="text-align:center">' + BP.stat(live.length, 'بيذاكروا دلوقتي', 'var(--yt)') + BP.stat(mm(m.today), 'مذاكرة النهاردة') + BP.stat(m.ptsToday + '/' + MAXP, 'نقاط النهاردة') + '</div>' + (names.length ? '<div class="mut" style="font-size:13px;margin-top:8px;text-align:center">منهم: ' + names.slice(0, 8).map(esc).join('، ') + '</div>' : '') + '</div>';
+    if (pend) {
+      h += '<div class="card" style="border-color:var(--y)"><b>سؤال مراجعة بعد جلسة التركيز</b><div class="mut" style="margin:6px 0 8px">' + esc(pend.subj) + (pend.lec ? ' - محاضرة ' + pend.lec : '') + '</div><div>إيه أهم حاجة فهمتها في الجلسة دي؟</div><textarea id="stNote" rows="3" placeholder="اكتبها بكلامك (اختياري)" style="margin-top:8px"></textarea><div class="mut" style="margin:10px 0 6px;font-size:13px">فهمت قد إيه؟ من 1 لـ5</div><div class="chips">' + [1, 2, 3, 4, 5].map(function (i) { return '<button class="chip ' + (rate === i ? 'on' : '') + '" onclick="A.stRate(' + i + ')">' + i + '</button>'; }).join('') + '</div><div style="display:flex;gap:8px;margin-top:12px"><button class="btn" onclick="A.stAnsSave()">احفظ</button><button class="btn ghost" onclick="A.stAnsSkip()">تخطي</button></div><div class="mut" style="font-size:12px;margin-top:8px">ده تقييم ذاتي ليك إنت بس، ومش بيدخل في النقاط.</div></div>';
+    }
     if (run) {
-      h += '<div class="card" style="text-align:center"><div class="mut" style="font-size:13px">' + esc(run.subj) + (run.focus ? ' - وضع التركيز' : '') + '</div><div id="stPhase" class="mut" style="font-size:13px"></div><div id="stTimer" class="kufi" style="font-size:44px;color:var(--yt);line-height:1.3">00:00</div><div id="stWarn" style="font-size:12px;color:var(--red);min-height:16px"></div><button class="btn" onclick="A.stStop()">إنهاء الجلسة</button></div>';
+      h += '<div class="card" style="text-align:center"><div class="mut" style="font-size:13px">' + esc(run.subj) + (run.lec ? ' - محاضرة ' + run.lec : '') + (run.focus ? ' - وضع التركيز' : '') + '</div><div id="stPhase" class="mut" style="font-size:13px"></div><div id="stTimer" class="kufi" style="font-size:44px;color:var(--yt);line-height:1.3">00:00</div><div id="stWarn" style="font-size:12px;color:var(--red);min-height:16px"></div><button class="btn" onclick="A.stStop()">إنهاء الجلسة</button></div>';
       setTimeout(paint, 30);
     } else {
       if (msg) h += '<div class="hint" style="margin-bottom:10px">' + esc(msg) + '</div>';
       var subs = ['عام'].concat(BP.subjectNames()), cur = s.subj || 'عام';
       h += '<div class="card"><b>بتذاكر إيه؟</b><div class="chips" style="margin-top:8px">' + subs.map(function (n) { return '<button class="chip ' + (n === cur ? 'on' : '') + '" onclick="A.stSubj(\'' + n.replace(/'/g, '') + '\')">' + esc(n) + '</button>'; }).join('') + '</div>' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px"><div><b>وضع التركيز</b><div class="mut" style="font-size:12px">25 دقيقة مذاكرة و5 راحة. الراحة مش بتتحسب.</div></div><button class="chip ' + (s.focus ? 'on' : '') + '" onclick="A.stFocus()">' + (s.focus ? 'شغّال' : 'مقفول') + '</button></div>' +
+        '<div style="display:flex;align-items:center;gap:8px;margin-top:12px"><span class="mut" style="font-size:13px">المحاضرة رقم</span><input type="text" inputmode="numeric" maxlength="3" value="' + (s.lec > 0 ? s.lec : (nextLec(cur) || '')) + '" placeholder="اختياري" oninput="A.stLec(this.value)" style="width:90px;text-align:center"></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px"><div><b>وضع التركيز</b><div class="mut" style="font-size:12px">25 دقيقة مذاكرة و5 راحة. الراحة مش بتتحسب.</div></div><button class="chip ' + (s.focus ? 'on' : '') + '" onclick="A.stFocus()">' + (s.focus ? 'شغّال' : 'مقفول') + '</button></div>' +
         '<button class="btn" style="margin-top:12px;width:100%" onclick="A.stStart()">ابدأ المذاكرة</button></div>';
     }
+    var lg = (s.log && s.log[BP.dayNo()]) || [];
+    if (lg.length) h += '<div class="card"><h3>جلساتك النهاردة</h3>' + lg.map(function (x) { return '<div class="blk"><div style="flex:1"><b>' + esc(x.subj) + (x.lec ? ' - محاضرة ' + x.lec : '') + '</b><span class="n">' + x.min + ' دقيقة' + (x.rate ? ' - فهمت ' + x.rate + '/5' : '') + '</span>' + (x.note ? '<span class="n" style="display:block">' + esc(x.note) + '</span>' : '') + '</div></div>'; }).join('') + '</div>';
     h += '<div class="card"><div class="row" style="text-align:center">' + BP.stat(m.streak, 'أيام متتالية', 'var(--yt)') + BP.stat(mm(m.week), 'الأسبوع ده') + BP.stat(m.pts, 'إجمالي نقاط المذاكرة') + '</div><div class="mut" style="font-size:12px;margin-top:8px">اليوم بيتحسب في الستريك لو ذاكرت 10 دقايق على الأقل. نقاط المذاكرة منفصلة عن متصدرين النقاط.</div></div>';
     var lead = b && b.week && b.week[0];
     if (lead && lead.sec >= 600) {

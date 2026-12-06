@@ -1317,60 +1317,96 @@ window.BP_CONFIG = {
   function quizCard(title, sub, body, foot) { return '<h2 class="title">' + title + '</h2><p class="mut">' + sub + '</p>' + body + (foot || ''); }
 
   /* ================= English words ================= */
-  var wq = null;
-  function W() { return BP.S.w; }
+  var wq = null, wmsg = '';
+  function W() {
+    var S = BP.S;
+    if (!S.w) S.w = { items: {}, days: {}, log: [] };
+    if (!S.w.items) S.w.items = {};
+    if (!S.w.days) S.w.days = {};
+    if (!S.w.log) S.w.log = [];
+    return S.w;
+  }
+  /* كل حركة بتتحفظ على طول، والشاشة بتترسم من اللي السيرفر رجّعه - عشان مفيش زرار محتاج ريفريش */
+  async function wCommit(check) {
+    var bad = '';
+    try { await BP.flush(); } catch (e) { bad = (e && e.message) || 'مشكلة في الحفظ'; }
+    try {
+      var rec = await BP.db.get('profile', BP.user.uid);
+      if (rec && rec.data && rec.data.w && rec.data.w.items) {
+        BP.S.w = rec.data.w;
+        if (!bad && check && !check(rec.data.w)) bad = 'السيرفر مرجعش التغيير';
+      } else if (!bad) bad = 'مفيش رد من السيرفر';
+    } catch (e) { if (!bad) bad = (e && e.message) || 'مش قادر أقرا من السيرفر'; }
+    wmsg = bad ? 'الحفظ مش مظبوط: ' + bad + ' - دوس تاني.' : '';
+    BP.rerender();
+  }
   function wToday() {
-    var S = BP.S, td = BP.dayNo(), pool = BP.C.words, items = S.w.items;
+    var td = BP.dayNo(), pool = BP.C.words || [], items = W().items, days = W().days;
     var unl = pool.filter(function (w) { return !items[w.en]; });
-    var did = (S.w.days[td] && S.w.days[td].n) || 0;
+    var did = (days[td] && days[td].n) || 0;
     var newW = unl.slice(0, Math.max(0, 10 - did));
     var due = pool.filter(function (w) { var x = items[w.en]; return x && x.due <= td && x.stage < 6; });
     return { newW: newW, due: due, unl: unl.length, did: did };
   }
-  A.wStart = function () {
-    var S = BP.S, td = BP.dayNo(), t = wToday();
-    t.newW.forEach(function (w) { S.w.items[w.en] = { ld: td, stage: 0, due: td + 1 }; });
-    var d = S.w.days[td] = S.w.days[td] || { n: 0 };
+  A.wStart = async function () {
+    var td = BP.dayNo(), t = wToday(), w = W(), last = '';
+    if (!t.newW.length) { wmsg = ''; BP.rerender(); return; }
+    t.newW.forEach(function (x) { w.items[x.en] = { ld: td, stage: 0, due: td + 1 }; last = x.en; });
+    var d = w.days[td] = w.days[td] || { n: 0 };
     d.n += t.newW.length;
     if (wToday().unl === 0) d.exh = true;
-    BP.touch(); BP.addPts('words:' + td, 5); BP.save(); BP.rerender();
+    BP.touch(); BP.save();
+    await wCommit(function (sv) { return !!sv.items[last]; });
   };
   A.wQuiz = function () {
-    var t = wToday(), S = BP.S, learned = Object.keys(S.w.items);
+    var t = wToday(), learned = Object.keys(W().items);
     var list = (t.due.length ? t.due.map(function (w) { return w.en; }) : learned).slice(0, 10);
-    if (!list.length) return; wq = { list: list, i: 0, sc: 0, a: null }; BP.rerender();
+    wmsg = '';
+    if (!list.length) { wmsg = 'لسه مفيش كلمات محفوظة. احفظ كلمات النهارده الأول وبعدين اختبر نفسك.'; BP.rerender(); return; }
+    wq = { list: list, i: 0, sc: 0, a: null, opts: [] }; BP.rerender();
   };
-  A.wAns = function (en) {
-    if (wq.a !== null) return; var id = wq.list[wq.i], it = BP.S.w.items[id], td = BP.dayNo();
-    wq.a = en;
-    if (en === id) { wq.sc++; it.stage = Math.min(6, it.stage + 1); it.due = td + (INT[it.stage] || 9999); delete it.hard; }
+  A.wAns = function (k) {
+    if (!wq || wq.a !== null) return;
+    var pick = (wq.opts[k] || {}).en, id = wq.list[wq.i], it = W().items[id], td = BP.dayNo();
+    if (!it) return;
+    wq.a = pick;
+    if (pick === id) { wq.sc++; it.stage = Math.min(6, it.stage + 1); it.due = td + (INT[it.stage] || 9999); delete it.hard; }
     else { it.stage = 0; it.due = td + 1; it.hard = 1; }
     BP.touch(); BP.save(); BP.rerender();
   };
-  A.wNext = function () {
+  A.wNext = async function () {
+    if (!wq) return;
     wq.i++; wq.a = null;
-    if (wq.i >= wq.list.length) { var td = BP.dayNo(); BP.S.w.log.push({ d: td, s: wq.sc, n: wq.list.length }); BP.S.w.last = { s: wq.sc, n: wq.list.length, d: td }; BP.addPts('wordq:' + td, 5); wq = null; BP.save(); }
-    BP.rerender();
+    if (wq.i < wq.list.length) { BP.rerender(); return; }
+    var td = BP.dayNo(), w = W(), sc = wq.sc, n = wq.list.length;
+    w.log.push({ d: td, s: sc, n: n });
+    w.last = { s: sc, n: n, d: td };
+    wq = null; BP.save();
+    await wCommit(function (sv) { return !!sv.last && sv.last.s === sc && sv.last.n === n; });
   };
   A.wExit = function () { wq = null; BP.rerender(); };
   BP.screens.words = function () {
-    var S = BP.S, pool = BP.C.words;
+    var pool = BP.C.words || [], w = W();
     if (wq) {
-      var id = wq.list[wq.i], w = pool.find(function (x) { return x.en === id; });
-      if (!w) { wq = null; return BP.screens.words(); }
-      var opts = [w]; var k = 0; while (opts.length < Math.min(4, pool.length) && k < 200) { var o = pool[(hash(id) + k * 7 + 3) % pool.length]; if (opts.indexOf(o) < 0) opts.push(o); k++; }
+      var id = wq.list[wq.i], cur = pool.find(function (x) { return x.en === id; });
+      if (!cur) { wq = null; return BP.screens.words(); }
+      var opts = [cur]; var k = 0;
+      while (opts.length < Math.min(4, pool.length) && k < 200) { var o = pool[(hash(id) + k * 7 + 3) % pool.length]; if (opts.indexOf(o) < 0) opts.push(o); k++; }
       opts.sort(function (a, b) { return hash(a.en + id) - hash(b.en + id); });
-      return '<h2 class="title">اختبار الكلمات</h2><p class="mut">سؤال ' + (wq.i + 1) + ' من ' + wq.list.length + '</p><div class="card" style="text-align:center"><div class="kufi" dir="ltr" style="font-size:28px;color:var(--y)">' + esc(w.en) + '</div><p class="mut">اختار المعنى</p></div>' + opts.map(function (o) { return '<button class="opt ' + (wq.a !== null && o.en === id ? 'on' : '') + '" style="' + (wq.a === o.en && o.en !== id ? 'border-color:var(--red)' : '') + '" onclick="A.wAns(\'' + o.en + '\')">' + esc(o.ar) + '</button>'; }).join('') + (wq.a !== null ? '<button class="btn" onclick="A.wNext()">' + (wq.i + 1 >= wq.list.length ? 'خلّصت' : 'التالي') + '</button>' : '') + '<p style="margin-top:14px"><button class="chip" onclick="A.wExit()">خروج</button></p>';
+      wq.opts = opts;
+      return '<h2 class="title">اختبار الكلمات</h2><p class="mut">سؤال ' + (wq.i + 1) + ' من ' + wq.list.length + '</p><div class="card" style="text-align:center"><div class="kufi" dir="ltr" style="font-size:28px;color:var(--y)">' + esc(cur.en) + '</div><p class="mut">اختار المعنى</p></div>' + opts.map(function (o, i) { return '<button class="opt ' + (wq.a !== null && o.en === id ? 'on' : '') + '" style="' + (wq.a === o.en && o.en !== id ? 'border-color:var(--red)' : '') + '" onclick="A.wAns(' + i + ')">' + esc(o.ar) + '</button>'; }).join('') + (wq.a !== null ? '<button class="btn" onclick="A.wNext()">' + (wq.i + 1 >= wq.list.length ? 'خلّصت' : 'التالي') + '</button>' : '') + '<p style="margin-top:14px"><button class="chip" onclick="A.wExit()">خروج</button></p>';
     }
-    var t = wToday(), learned = Object.keys(S.w.items).length;
-    var row = function (w, tag) { return '<div class="blk"><div style="flex:1"><b dir="ltr" style="text-align:right">' + esc(w.en) + (tag ? '<span class="lab" style="background:var(--y)">' + tag + '</span>' : '') + '</b><span class="n">' + esc(w.ar) + ' - ' + esc(w.t) + '</span></div></div>'; };
+    var t = wToday(), learned = Object.keys(w.items).length;
+    var row = function (x, tag) { return '<div class="blk"><div style="flex:1"><b dir="ltr" style="text-align:right">' + esc(x.en) + (tag ? '<span class="lab" style="background:var(--y)">' + tag + '</span>' : '') + '</b><span class="n">' + esc(x.ar) + ' - ' + esc(x.t) + '</span></div></div>'; };
     var h = '<h2 class="title">كلمات الإنجليزي</h2><p class="mut">10 كلمات جديدة كل يوم. المراجعات القديمة مش بتتحسب ضمن العشرة.</p>';
+    if (wmsg) h += '<div class="hint" style="margin-bottom:14px">' + esc(wmsg) + '</div>';
     h += '<div class="hint" style="margin-bottom:14px">المنصة مش بتختار كلمات من عندها. الكلمات بتتضاف من المصادر المعتمدة.</div>';
-    if (S.w.last) h += '<div class="card"><h3>آخر اختبار <span>' + S.w.last.s + ' من ' + S.w.last.n + '</span></h3><p class="mut">الكلمات الغلط بترجع للمراجعة بكرة.</p></div>';
+    if (w.last) h += '<div class="card"><h3>آخر اختبار <span>' + w.last.s + ' من ' + w.last.n + '</span></h3><p class="mut">الكلمات الغلط بترجع للمراجعة بكرة.</p></div>';
     h += '<div class="card"><div class="row" style="text-align:center">' + BP.stat(learned, 'كلمات اتحفظت', 'var(--y)') + BP.stat(t.due.length, 'مراجعة النهارده') + BP.stat(t.unl, 'متبقية في المصدر') + '</div><p class="mut" style="margin-top:10px">مواعيد المراجعة بعد: 1، 3، 7، 14، 30، 60 يوم. الكلمة الصعبة بترجع بعد يوم.</p></div>';
     h += '<div class="day"><h3>كلمات النهارده الجديدة<small>' + (t.did + 0) + ' اتحفظت من 10</small></h3>';
-    if (t.newW.length) h += t.newW.map(function (w) { return row(w); }).join('') + '<button class="btn" onclick="A.wStart()">حفظت الـ ' + t.newW.length + '، ابدأ التتبع</button>'; else h += '<p class="mut">' + (t.unl ? 'خلصت كلمات اليوم.' : 'المصدر خلص. المسؤول لازم يضيف كلمات.') + '</p>';
-    h += '</div><div class="day"><h3>مراجعة النهارده<small>' + t.due.length + ' كلمة</small></h3>' + (t.due.length ? t.due.map(function (w) { return row(w, 'مرحلة ' + (S.w.items[w.en].stage + 1)); }).join('') : '<p class="mut">مفيش مراجعات النهارده.</p>') + '</div>';
+    if (t.newW.length) h += t.newW.map(function (x) { return row(x); }).join('') + '<button class="btn" onclick="A.wStart()">حفظت الـ ' + t.newW.length + '، ابدأ التتبع</button>';
+    else h += '<p class="mut">' + (t.unl ? 'خلصت كلمات اليوم.' : 'المصدر خلص. المسؤول لازم يضيف كلمات.') + '</p>';
+    h += '</div><div class="day"><h3>مراجعة النهارده<small>' + t.due.length + ' كلمة</small></h3>' + (t.due.length ? t.due.map(function (x) { return row(x, 'مرحلة ' + (w.items[x.en].stage + 1)); }).join('') : '<p class="mut">مفيش مراجعات النهارده.</p>') + '</div>';
     return h + '<button class="btn" onclick="A.wQuiz()">اختبرني</button>';
   };
 

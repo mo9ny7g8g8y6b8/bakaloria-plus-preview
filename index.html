@@ -3160,10 +3160,8 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
   async function ping() {
     if (!run) return;
     if (Date.now() >= run.end) { finish(); return; }
-    var gap = lastPing ? (Date.now() - lastPing) : 45000;
-    var n = Math.max(1, Math.min(80, Math.round(gap / 45000)));
-    try { for (var i = 0; i < n; i++) { await BP.db.rpc('study_ping', run.lec > 0 ? { s: run.subj, l: run.lec } : { s: run.subj }); } } catch (e) { console.error(e); }
-    lastPing = Date.now();
+    var args = run.lec > 0 ? { s: run.subj, l: run.lec, plan_end: run.end } : { s: run.subj, plan_end: run.end };
+    try { await BP.db.rpc('study_ping', args); } catch (e) { console.error(e); }
   }
   function syncNow() {
     if (!run) { resume(); if (!run) return; }

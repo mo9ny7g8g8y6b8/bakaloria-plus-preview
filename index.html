@@ -465,7 +465,7 @@ window.BP_CONFIG = {
   window.addEventListener('online', function () { BP.syncUi(); if (BP.S) BP.flush(); });
   window.addEventListener('offline', BP.syncUi);
 
-  /* ---- points: computed on the server (leaderboard RPC). Only completed admin tasks and graded exams count. ---- */
+  /* ---- points: computed on the server (leaderboard 'study_ping'). Only completed admin tasks and graded exams count. ---- */
   BP.myPts = function () { var r = (BP.C.lb || {})[BP.user.uid]; return r || { week: 0, total: 0 }; };
   BP.level = function (p) { var L = [[0, 'مبتدئ'], [50, 'مجتهد'], [150, 'متميز'], [400, 'محترف'], [900, 'أسطورة']], r = L[0], nx = null; for (var i = 0; i < L.length; i++) { if (p >= L[i][0]) { r = L[i]; nx = L[i + 1] || null; } } return { n: r[1], next: nx }; };
   BP.refreshLB = async function () {
@@ -745,12 +745,18 @@ window.BP_CONFIG = {
   A.idSpec = function (x) { var S = BP.S; S.spec = x; if (S.track === 'arts' && x === 'لغة أجنبية ثانية') { S.istep = 4; BP.save(); BP.render(); } else { S.lang = null; finish(); } };
   A.idLang = function (x) { BP.S.lang = x; finish(); };
   A.identAgain = function () { BP.S.identDone = false; BP.S.istep = 1; BP.save(); BP.render(); };
+  var finishing = false;
   function finish() {
-    var S = BP.S, spec = S.lang ? 'اللغة ' + S.lang : S.spec;
-    S.specName = spec;
-    var old = {}; (S.subjects || []).forEach(function (x) { old[x.n] = x; });
-    S.subjects = ['اللغة العربية', 'التاريخ', 'اللغة الإنجليزية', spec].map(function (n) { return old[n] || { n: n, teacher: '', perWeek: 1, cum: false }; });
-    S.identDone = true; S.istep = 1; BP.save(); BP.render();
+    if (!run || finishing) return; finishing = true;
+    var r = run, secs = Math.round((Math.min(Date.now(), r.end) - r.t0) / 1000);
+    pend = { subj: r.subj, lec: r.lec, min: Math.max(1, Math.round(secs / 60)) }; rate = 0;
+    msg = 'الجلسة خلصت: ' + mm(secs);
+    try { if (navigator.vibrate) navigator.vibrate(200); } catch (e) {}
+    (async function () {
+      var ar = r.lec > 0 ? { s: r.subj, l: r.lec, plan_end: r.end } : { s: r.subj, plan_end: r.end };
+      try { await BP.db.rpc('study_ping', ar); } catch (e) { console.error(e); }
+      finishing = false; endRun(); setTimeout(load, 800); BP.rerender();
+    })();
   }
 })(window.BP);
 
@@ -3220,8 +3226,10 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     lastPing = now;
     msg = ''; begin(); BP.rerender();
   };
-  A.stStop = function () {
-    if (!run) return; var secs = Math.round((Date.now() - run.t0) / 1000), r = run;
+  A.stStop = async function () {
+    if (!run) return; var r = run, secs = Math.round((Date.now() - r.t0) / 1000);
+    var ar = r.lec > 0 ? { s: r.subj, l: r.lec, plan_end: r.end } : { s: r.subj, plan_end: r.end };
+    try { await BP.db.rpc('study_ping', ar); } catch (e) { console.error(e); }
     if (secs >= 300) { pend = { subj: r.subj, lec: r.lec, min: Math.max(1, Math.round(secs / 60)) }; rate = 0; }
     endRun(); msg = 'خلصت الجلسة: ' + mm(secs); setTimeout(load, 800); BP.rerender();
   };

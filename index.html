@@ -1221,6 +1221,18 @@ window.BP_CONFIG = {
       (yt ? '<div style="margin-top:8px"><a class="btn sm ghost" href="https://www.youtube.com/watch?v=' + yt + '" target="_blank" rel="noopener noreferrer">افتح على يوتيوب</a></div>' : '') +
       (r.pdf ? '<div style="margin-top:8px"><a class="btn sm" href="' + esc(r.pdf) + '" target="_blank" rel="noopener noreferrer">فتح الـ PDF</a></div>' : '') + '</div>';
   }
+  BP.libCount = function (items) {
+    var v = 0, p = 0;
+    (items || []).forEach(function (r) {
+      if (String(r.video || '').trim()) v++;
+      else if (String(r.pdf || '').trim()) p++;
+    });
+    var n = v + p;
+    if (!n) return '0';
+    if (v && p) return n + ' عنصر';
+    if (p) return p + ' ملف';
+    return v + ' فيديو';
+  };
   BP.screens.library = function () {
     var nodes = BP.rows('lib_nodes'), h = '<h2 class="title">المكتبة</h2>';
     var bc = '<div class="mut" style="margin-bottom:12px"><a href="javascript:A.libTop()">المكتبة</a>';
@@ -1252,13 +1264,13 @@ window.BP_CONFIG = {
     var ti = path[2] != null ? parseInt(path[2], 10) : -1, tn = teachers[ti];
     if (tn == null) {
       if (!teachers.length) return h + (plain.length ? plain.map(review).join('') : '<div class="card mut">لسه مفيش مراجعات في المادة دي.</div>') + '<button class="btn ghost" onclick="A.libGo()">رجوع</button>';
-      return h + '<p class="mut">اختار المدرس</p>' + teachers.map(function (t, i) { return '<button class="opt" onclick="A.libGo(\'' + i + '\')"><b>' + esc(t) + '</b><span class="mut">' + all.filter(function (r) { return r.teacher === t; }).length + ' فيديو</span></button>'; }).join('') + plain.map(review).join('') + '<button class="btn ghost" onclick="A.libGo()">رجوع</button>';
+      return h + '<p class="mut">اختار المدرس</p>' + teachers.map(function (t, i) { return '<button class="opt" onclick="A.libGo(\'' + i + '\')"><b>' + esc(t) + '</b><span class="mut">' + BP.libCount(all.filter(function (r) { return r.teacher === t; })) + '</span></button>'; }).join('') + plain.map(review).join('') + '<button class="btn ghost" onclick="A.libGo()">رجوع</button>';
     }
     var tv = all.filter(function (r) { return r.teacher === tn; }), secs = [];
     tv.forEach(function (r) { var k = r.section || 'فيديوهات'; if (secs.indexOf(k) < 0) secs.push(k); });
     h += '<div class="mut" style="margin:-4px 0 12px">' + esc(tn) + '</div>';
     var si = path[3] != null ? parseInt(path[3], 10) : -1, sc = secs[si];
-    if (sc == null) return h + '<p class="mut">اختار القسم</p>' + secs.map(function (k, i) { return '<button class="opt" onclick="A.libGo(\'' + i + '\')"><b>' + esc(k) + '</b><span class="mut">' + tv.filter(function (r) { return (r.section || 'فيديوهات') === k; }).length + ' فيديو</span></button>'; }).join('') + '<button class="btn ghost" onclick="A.libGo()">رجوع</button>';
+    if (sc == null) return h + '<p class="mut">اختار القسم</p>' + secs.map(function (k, i) { return '<button class="opt" onclick="A.libGo(\'' + i + '\')"><b>' + esc(k) + '</b><span class="mut">' + BP.libCount(tv.filter(function (r) { return (r.section || 'فيديوهات') === k; })) + '</span></button>'; }).join('') + '<button class="btn ghost" onclick="A.libGo()">رجوع</button>';
     return h + '<h3 style="margin:0 0 10px">' + esc(sc) + '</h3>' + tv.filter(function (r) { return (r.section || 'فيديوهات') === sc; }).map(review).join('') + '<button class="btn ghost" onclick="A.libGo()">رجوع</button>';
   };
 })(window.BP);

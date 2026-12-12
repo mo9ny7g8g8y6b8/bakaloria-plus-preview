@@ -585,11 +585,15 @@ window.BP_CONFIG = {
     await BP.loadShared();
     if (!rec) await BP.flush();
   };
+  function withT(p, ms) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('TIMEOUT')); }, ms); })]); }
   BP.boot = async function () {
     if (BP.dbError) { BP.bootError = BP.dbError; BP.render(); return; }
-    try { var u = await BP.db.auth.current(); if (u) await BP.afterSignIn(u); }
-    catch (e) { BP.bootError = 'تعذر الاتصال بالبيانات: ' + e.message; }
+    BP.bootPending = true;
+    if (!BP.bootWd) { BP.bootWd = setInterval(function () { if (!BP.bootPending) { clearInterval(BP.bootWd); BP.bootWd = null; return; } if (BP.S) { try { BP.render(); } catch (e) {} } }, 1000); }
+    try { var u = await withT(BP.db.auth.current(), 12000); if (u) await withT(BP.afterSignIn(u), 30000); }
+    catch (e) { if (/TIMEOUT/.test(String(e && e.message)) && !BP.S) { BP.bootError = 'التحميل واقف على النت. حدّث الصفحة وجرّب تاني.'; } else if (!BP.S) { BP.bootError = 'تعذر الاتصال بالبيانات: ' + e.message; } else { console.error(e); } }
     BP.render();
+    if (BP.bootError && !BP.bootRetried && /واقف على النت/.test(BP.bootError)) { BP.bootRetried = true; setTimeout(function () { BP.bootError = null; BP.boot(); }, 2500); }
     if (BP.afterBoot) BP.afterBoot();
     (function () {
       var tries = 0;
@@ -1690,7 +1694,7 @@ window.BP_CONFIG = {
   var seen = null;
   BP.notify = function () {
     if (!window.Notification || Notification.permission !== 'granted') return;
-    var ids = {}; BP.rows('daily_tasks').forEach(function (t) { ids['t' + t._id] = 'مهمة جديدة: ' + t.title; }); BP.rows('exams').forEach(function (e) { ids['e' + e._id] = 'امتحان جديد: ' + e.title; }); if (BP.campList) BP.campList().forEach(function (c) { if (c.active !== false) ids['c' + c._id] = 'معسكر: ' + c.name; });
+    var ids = {}; BP.rows('daily_tasks').forEach(function (t) { ids['t' + t._id] = 'مهمة جديدة: ' + t.title; }); BP.rows('exams').forEach(function (e) { ids['e' + e._id] = 'امتحان جديد: ' + e.title; }); if (BP.campList) BP.campList().forEach(function (c) { if (c.active !== false) ids['c' + c._id] = (/^\s*معسكر/.test(c.name) ? c.name : 'معسكر: ' + c.name); });
     BP.rows('announcements').forEach(function (a) { if (a.active !== false) ids['a' + a._id + (a.ts || '')] = 'إعلان: ' + a.title; }); BP.rows('notifs').forEach(function (n) { if (!n.read) ids['n' + n._id] = n.title; });
     var store = JSON.parse(localStorage.getItem('bp:notified:' + BP.user.uid) || 'null');
     if (!store) { localStorage.setItem('bp:notified:' + BP.user.uid, JSON.stringify(Object.keys(ids))); return; }
@@ -1937,7 +1941,7 @@ window.BP_CONFIG = {
   async function campNotify(id, c) {
     var rows = (BP.C.scores || []).map(function (r) { return r.id; });
     var body = 'يوم ' + c.date.split('-').reverse().join('/') + ' من ' + c.from + ' لـ ' + c.to + '. ادخل وانضم.';
-    await Promise.all(rows.map(function (uid) { return BP.db.put('notifs', BP.uid('nt'), { title: 'معسكر: ' + c.name, body: body, camp: id, ts: Date.now(), read: false }, uid); }));
+    await Promise.all(rows.map(function (uid) { return BP.db.put('notifs', BP.uid('nt'), { title: (/^\s*معسكر/.test(c.name) ? c.name : 'معسكر: ' + c.name), body: body, camp: id, ts: Date.now(), read: false }, uid); }));
     return rows.length;
   }
   A.campAdd = async function () {

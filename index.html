@@ -521,6 +521,7 @@ window.BP_CONFIG = {
     var uid = BP.user.uid;
     if (!BP.isAdmin) { ['exam_subs', 'notifs', 'completions', 'bans'].forEach(function (c) { C[c] = C[c].filter(function (r) { return r.owner === uid; }); }); }
     BP.derive();
+    try { var cc0 = BP.campCur && BP.campCur(); if (cc0) await BP.loadJoiners(cc0._id); } catch (e) {}
     await BP.refreshLB();
     BP.fetchPhotos();
   };
@@ -534,7 +535,7 @@ window.BP_CONFIG = {
     var C = BP.C; cols = cols || ['scores', 'forum_posts', 'forum_replies'];
     await Promise.all(cols.map(async function (c) { try { C[c] = await BP.loadCol(c); } catch (e) {} }));
     if (!BP.isAdmin) { ['exam_subs', 'notifs', 'completions'].forEach(function (c) { if (C[c]) C[c] = C[c].filter(function (r) { return r.owner === BP.user.uid; }); }); }
-    BP.derive(); await BP.refreshLB(); BP.fetchPhotos();
+    BP.derive(); try { var cc1 = BP.campCur && BP.campCur(); if (cc1) await BP.loadJoiners(cc1._id); } catch (e) {} await BP.refreshLB(); BP.fetchPhotos();
   };
   BP.rows = function (col) { return (BP.C[col] || []).map(function (r) { return Object.assign({}, r.data, { _id: r.id, _owner: r.owner }); }); };
 
@@ -3024,7 +3025,19 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
     if (pos < w) return { k: 'work', label: 'شغّال', n: k + 1, total: total, left: Math.min(w - pos, e - now), s: s, e: e };
     return { k: 'rest', label: 'شغّال', n: k + 1, total: total, left: Math.min(cy - pos, e - now), s: s, e: e };
   };
-  BP.campJoined = function (id) { return (BP.C.scores || []).filter(function (r) { return r.data && (r.data.cj || []).indexOf(id) >= 0; }).map(function (r) { return { id: r.id, name: r.data.name }; }); };
+  BP.loadJoiners = async function (id) {
+    try {
+      var rows = await BP.db.rpc('camp_joiners', { c: id });
+      if (!Array.isArray(rows)) return;
+      BP.C.cjoiners = BP.C.cjoiners || {};
+      BP.C.cjoiners[id] = rows.map(function (r) { return { id: r.uid, name: r.name }; });
+    } catch (e) { console.error(e); }
+  };
+  BP.campJoined = function (id) {
+    var m = (BP.C.cjoiners || {})[id];
+    if (m) return m;
+    return (BP.C.scores || []).filter(function (r) { return r.data && (r.data.cj || []).indexOf(id) >= 0; }).map(function (r) { return { id: r.id, name: r.data.name }; });
+  };
   function mine(id) { return (BP.S.camps || {})[id]; }
   BP.campCur = function () {
     var l = BP.campList().filter(function (c) { return c.active !== false && Date.now() < BP.campMs(c.date, c.to) + 20 * 60000; });
@@ -3040,7 +3053,7 @@ if (l <= 0) { clearInterval(tickT); finishRun(cur.ex, cur.run, { expired: true }
       '<div class="kufi" style="color:var(--yt);font-size:19px;margin:8px 0 2px">' + esc(c.name) + '</div><div class="mut">' + sub + '</div><div class="mut" style="font-size:12px;margin-top:2px">' + c.work + ' دقيقة مذاكرة + ' + c.rest + ' راحة - ' + BP.campHours(c) + '</div>' +
       '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">' + (m ? '<span class="chip on">انضممت</span><button class="btn sm" onclick="BP.go(\'camp\')">' + (st.k === 'soon' ? 'التفاصيل' : 'ادخل المعسكر') + '</button>' : '<button class="btn sm" onclick="A.campJoin(\'' + c._id + '\')">انضم</button><button class="btn sm ghost" onclick="BP.go(\'camp\')">التفاصيل</button>') + '</div></div>';
   };
-  A.campJoin = function (id) { try { BP.db.rpc('camp_join', { c: id }).catch(function () {}); } catch (e) {} try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {} var S = BP.S; if (!S.camps) S.camps = {}; if (!S.camps[id]) S.camps[id] = { at: Date.now(), plan: '', done: {} }; BP.save(); BP.rerender(); };
+  A.campJoin = function (id) { try { BP.db.rpc('camp_join', { c: id }).then(function () { return BP.loadJoiners ? BP.loadJoiners(id) : null; }).then(function () { BP.rerender(); }).catch(function () {}); } catch (e) {} try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {} var S = BP.S; if (!S.camps) S.camps = {}; if (!S.camps[id]) S.camps[id] = { at: Date.now(), plan: '', done: {} }; BP.save(); BP.rerender(); };
   A.campLeave = function (id) { if (!confirm('تلغي انضمامك؟')) return; delete BP.S.camps[id]; BP.save(); BP.rerender(); };
   A.campPlan = function (id) { var m = mine(id), el = BP.$('cmpplan'); if (m && el) { m.plan = String(el.value || '').slice(0, 300); BP.save(); } };
   var PT_SESSION = 1, PT_BONUS = 3;

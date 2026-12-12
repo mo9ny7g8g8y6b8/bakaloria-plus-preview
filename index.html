@@ -1286,7 +1286,7 @@ window.BP_CONFIG = {
       return h + subs.map(function (s) { return '<button class="opt" onclick="A.libGo(\'' + s._id + '\')"><b>' + esc(s.title) + '</b><span class="mut">' + nodes.filter(function (n) { return n.parent === s._id; }).length + ' مراجعة</span></button>'; }).join('') + '<button class="btn ghost" onclick="A.libGo()">رجوع</button>';
     }
     if (!sn) { path = path.slice(0, 1); return BP.screens.library(); }
-    var all = nodes.filter(function (n) { return n.parent === sn._id; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+    var all = nodes.filter(function (n) { return n.parent === sn._id && !n.hidden; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
     var teachers = []; all.forEach(function (r) { if (r.teacher && teachers.indexOf(r.teacher) < 0) teachers.push(r.teacher); });
     var plain = all.filter(function (r) { return !r.teacher; });
     var ti = path[2] != null ? parseInt(path[2], 10) : -1, tn = teachers[ti];
@@ -1497,7 +1497,7 @@ window.BP_CONFIG = {
       return '<h2 class="title">اختبار الكلمات</h2><p class="mut">سؤال ' + (wq.i + 1) + ' من ' + wq.list.length + '</p><div class="card" style="text-align:center"><div class="kufi" dir="ltr" style="font-size:28px;color:var(--y)">' + esc(cur.en) + '</div><p class="mut">اختار المعنى</p></div>' + opts.map(function (o, i) { return '<button class="opt ' + (wq.a !== null && o.en === id ? 'on' : '') + '" style="' + (wq.a === o.en && o.en !== id ? 'border-color:var(--red)' : '') + '" onclick="A.wAns(' + i + ')">' + esc(o.ar) + '</button>'; }).join('') + (wq.a !== null ? '<button class="btn" onclick="A.wNext()">' + (wq.i + 1 >= wq.list.length ? 'خلّصت' : 'التالي') + '</button>' : '') + '<p style="margin-top:14px"><button class="chip" onclick="A.wExit()">خروج</button></p>';
     }
     var t = wToday(), learned = Object.keys(w.items).length;
-    var row = function (x, tag) { return '<div class="blk"><div style="flex:1"><b dir="ltr" style="text-align:right">' + esc(x.en) + (tag ? '<span class="lab" style="background:var(--y)">' + tag + '</span>' : '') + '</b><span class="n">' + esc(x.ar) + ' - ' + esc(x.t) + '</span></div></div>'; };
+    var row = function (x, tag) { return '<div class="blk"><div style="flex:1"><b dir="ltr" style="text-align:right">' + esc(x.en) + (tag ? '<span class="lab" style="background:var(--y)">' + tag + '</span>' : '') + '</b><span class="n">' + esc(x.ar) + (x.t ? ' - ' + esc(x.t) : '') + '</span></div></div>'; };
     var h = '<h2 class="title">كلمات الإنجليزي</h2><p class="mut">10 كلمات جديدة كل يوم. المراجعات القديمة مش بتتحسب ضمن العشرة.</p>';
     if (wmsg) h += '<div class="hint" style="margin-bottom:14px">' + esc(wmsg) + '</div>';
     h += '<div class="hint" style="margin-bottom:14px">المنصة مش بتختار كلمات من عندها. الكلمات بتتضاف من المصادر المعتمدة.</div>';
